@@ -17,13 +17,16 @@ cd occlum_instance
 
 # Enlarge "kernel_space_heap_size" when "pre-allocating files failed" occurs
 # Enlarge "user_space_size" when "procflow exec proc failed" occurs
-TCS_NUM=$(($(nproc) * 2))
-new_json="$(jq --argjson THREAD_NUM ${TCS_NUM} '.resource_limits.user_space_size="2000MB" |
-    .resource_limits.kernel_space_heap_max_size="1000MB" |
-    .resource_limits.max_num_of_threads = $THREAD_NUM |
-    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "10GB"}}]' Occlum.json)" && \
-echo "${new_json}" > Occlum.json
 
+
+TCS_NUM=$(($(nproc) * 2))
+new_json="$(jq --argjson THREAD_NUM ${TCS_NUM} '.resource_limits.user_space_size="5000MB" |
+    .resource_limits.user_space_max_size = "5000MB" |
+    .resource_limits.kernel_space_heap_size = "5000MB" |
+    .resource_limits.kernel_space_heap_max_size="5000MB" |
+    .resource_limits.max_num_of_threads = $THREAD_NUM |
+    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "30GB"}}]' Occlum.json)" && \
+echo "${new_json}" > Occlum.json
 # 2. Copy files into Occlum Workspace and build
 rm -rf image
 copy_bom -f ../filebench.yaml --root image --include-dir /opt/occlum/etc/template

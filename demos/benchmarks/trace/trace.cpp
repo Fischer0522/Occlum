@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
 
 	if (freopen(trace_path.c_str(), "r", stdin) == nullptr)
 	{
-		cout << "Open " << disk_path << " failed!" << endl;
+		cout << "Open " << trace_path << " failed!" << endl;
 		return -1;
 	}
 
