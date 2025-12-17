@@ -192,6 +192,7 @@ pub struct ConfigMountOptions {
     pub temporary: bool,
     pub cache_size: Option<u64>,
     pub disk_size: Option<u64>,
+    pub disk_name: Option<String>,
     pub index: u32,
 }
 
@@ -371,12 +372,14 @@ impl ConfigMountOptions {
         } else {
             None
         };
+        let disk_name = input.disk_name.clone();
         Ok(ConfigMountOptions {
             mac,
             layers,
             temporary: input.temporary,
             cache_size,
             disk_size,
+            disk_name,
             index: input.index,
         })
     }
@@ -528,6 +531,8 @@ struct InputConfigMountOptions {
     pub cache_size: Option<String>,
     #[serde(default)]
     pub disk_size: Option<String>,
+    #[serde(default)]
+    pub disk_name: Option<String>,
     #[serde(default)]
     pub index: u32,
 }

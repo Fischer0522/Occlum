@@ -1,8 +1,9 @@
 //! Block layer.
 mod dev_disk;
 mod raw_disk;
+mod crypt_disk;
 
-pub use self::dev_disk::{DevDisk, SwornDiskMeta, DEV_SWORNDISK};
+pub use self::dev_disk::{DevDisk, SwornDiskMeta, DEV_SWORNDISK, CryptDiskMeta, DEV_CRYPTDISK};
 pub use self::raw_disk::RawDisk;
 
 pub use ext2_rs::{Bid, BlockDevice, BlockDeviceExt};

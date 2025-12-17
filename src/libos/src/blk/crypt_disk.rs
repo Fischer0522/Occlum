@@ -1,0 +1,182 @@
+use sworndisk_v2::{BlockId, BlockSet, Buf, BufMut, BufRef, Errno as SwornErrno, Error as SwornError};
+use std::fmt;
+use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE};
+use std::vec::Vec;
+use sgx_tcrypto::{rsgx_rijndael128GCM_decrypt, rsgx_rijndael128GCM_encrypt};
+use sgx_types::sgx_status_t;
+use ext2_rs::{Bid, BlockDevice, FsError as Ext2Error};
+
+pub struct CryptDisk<D: BlockSet> {
+    disk: D,
+}
+
+struct BufMutVec<'a> {
+    bufs: &'a mut [BufMut<'a>],
+    nblocks: usize,
+}
+
+impl<'a> BufMutVec<'a> {
+    pub fn from_bufs(bufs: &'a mut [BufMut<'a>]) -> Self {
+        debug_assert!(bufs.len() > 0);
+        let nblocks = bufs
+            .iter()
+            .map(|buf| buf.nblocks())
+            .fold(0_usize, |sum, nblocks| sum.saturating_add(nblocks));
+        Self { bufs, nblocks }
+    }
+
+    pub fn nblocks(&self) -> usize {
+        self.nblocks
+    }
+
+    pub fn nth_buf_mut_slice(&mut self, mut nth: usize) -> &mut [u8] {
+        debug_assert!(nth < self.nblocks);
+        for buf in self.bufs.iter_mut() {
+            let nblocks = buf.nblocks();
+            if nth >= buf.nblocks() {
+                nth -= nblocks;
+            } else {
+                return &mut buf.as_mut_slice()[nth * BLOCK_SIZE..(nth + 1) * BLOCK_SIZE];
+            }
+        }
+        &mut []
+    }
+}
+
+
+impl<D: BlockSet> CryptDisk<D> {
+    pub fn create(disk: D) -> Self {
+        warn!("CryptDisk::create");
+        Self { disk }
+    }
+    pub fn open(disk: D) -> Self {
+        Self { disk }
+    }
+    pub fn read_block(&self, bid: Bid, block: BufMut) -> Result<(), Ext2Error> {
+        dummy_decrypt();
+        self.disk.read(bid as _, block)?;
+        Ok(())
+    }
+
+    pub fn write_block(&self, bid: Bid, block: BufRef) -> Result<(), Ext2Error> {
+        dummy_encrypt();
+        self.disk.write(bid as _, block)?;
+        Ok(())
+    }
+
+    pub fn read_multi_blocks<'a>(&self, bid: Bid, blocks: &'a mut [BufMut<'a>]) -> Result<(),Ext2Error> {
+        let mut buf_vec = BufMutVec::from_bufs(blocks);
+        let n_blocks = buf_vec.nblocks();
+
+        let mut cipher_buf = Buf::alloc(n_blocks)?;
+        self.disk.read(bid as _, cipher_buf.as_mut())?;
+
+        for i in 0..n_blocks {
+            let plain_buf = buf_vec.nth_buf_mut_slice(i);
+            dummy_decrypt();
+            plain_buf.copy_from_slice(&cipher_buf.as_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE]);
+        }
+        Ok(())
+    }
+
+    pub fn write_multi_blocks(&self, bid: Bid, blocks: &[&[u8]]) -> Result<(),Ext2Error> {
+        let n_blocks = blocks.len();
+
+        let mut buf = Buf::alloc(n_blocks)?;
+        for (i, block) in blocks.iter().enumerate() {
+            let plain_buf = &mut buf.as_mut_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE];
+            dummy_encrypt();
+            plain_buf.copy_from_slice(block);
+        }
+        self.disk.write(bid as _, buf.as_ref())?;
+        Ok(())
+    }
+
+}
+
+impl<D: BlockSet> BlockDevice for CryptDisk<D> {
+    fn total_blocks(&self) -> usize {
+        self.disk.nblocks()
+    }
+
+    fn read_blocks(&self, bid: Bid, blocks: &mut [&mut [u8]]) -> Result<(), Ext2Error> {
+        if blocks.len() == 1 {
+            self.read_block(bid, BufMut::try_from(blocks.first_mut().unwrap().as_mut()).unwrap())?;
+            return Ok(());
+        }
+        let mut bufs = blocks
+        .iter_mut()
+        .map(|block| BufMut::try_from(block.as_mut()).unwrap())
+        .collect::<Vec<_>>();
+        self.read_multi_blocks(bid as _, &mut bufs)?;
+        Ok(())
+
+    }
+
+    fn write_blocks(&self, bid: Bid, blocks: &[&[u8]]) -> Result<(), Ext2Error> {
+        if blocks.len() == 1 {
+            self.write_block(bid, BufRef::try_from(blocks.first().unwrap().as_ref()).unwrap())?;
+            return Ok(());
+        }
+        self.write_multi_blocks(bid, blocks)?;
+        Ok(())
+    }
+
+    fn sync(&self) -> Result<(), Ext2Error> {
+        self.disk.flush().unwrap();
+        Ok(())
+    }
+}
+
+fn dummy_encrypt() {
+    let plaintext = [0; BLOCK_SIZE];
+    let mut ciphertext = [0; BLOCK_SIZE];
+    let mut remain = ciphertext.len();
+    debug_assert!(ciphertext.len() == plaintext.len());
+    debug_assert!(remain % BLOCK_SIZE == 0);
+    // Encrypt data in units of blocks to simulate the behaviors when
+    // different blocks are required to have different keys.
+    while remain > 0 {
+        let pb = &plaintext[..BLOCK_SIZE];
+        let cb = &mut ciphertext[..BLOCK_SIZE];
+
+
+                let mut gmac = [0; 16];
+                let aes_key: [u8; 16] = [1; 16];
+                let nonce: [u8; 12] = [2; 12];
+                let aad: [u8; 0] = [0; 0];
+                rsgx_rijndael128GCM_encrypt(&aes_key, pb, &nonce, &aad, cb, &mut gmac).unwrap();
+
+
+        remain -= BLOCK_SIZE;
+    }
+}
+
+fn dummy_decrypt() {
+    let mut plaintext = [0; BLOCK_SIZE];
+    let mut ciphertext = [0; BLOCK_SIZE];
+    let mut remain = ciphertext.len();
+    debug_assert!(ciphertext.len() == plaintext.len());
+    debug_assert!(remain % BLOCK_SIZE == 0);
+    // Decrypt data in units of blocks to simulate the behaviors when
+    // different blocks are required to have different keys.
+    while remain > 0 {
+        let cb = &ciphertext[..BLOCK_SIZE];
+        let pb = &mut plaintext[..BLOCK_SIZE];
+
+                let gmac = [0; 16];
+                let aes_key: [u8; 16] = [1; 16];
+                let nonce: [u8; 12] = [2; 12];
+                let aad: [u8; 0] = [0; 0];
+                let sgx_res = rsgx_rijndael128GCM_decrypt(&aes_key, cb, &nonce, &aad, &gmac, pb);
+                match sgx_res {
+                    Ok(()) => (),
+                    // MAC mismatch is expected as our naive implementation does not persist
+                    // the correct MACs.
+                    Err(sgx_status_t::SGX_ERROR_MAC_MISMATCH) => (),
+                    _ => panic!("this should not happen"),
+                }
+
+        remain -= BLOCK_SIZE;
+    }
+}

@@ -3,7 +3,7 @@ use super::hostfs::HostFS;
 use super::procfs::ProcFS;
 use super::sefs::{SgxStorage, SgxUuidProvider};
 use super::*;
-use crate::blk::{DevDisk, SwornDiskMeta, DEV_SWORNDISK};
+use crate::blk::{DevDisk, SwornDiskMeta, DEV_SWORNDISK, CryptDiskMeta, DEV_CRYPTDISK};
 use crate::config::{ConfigApp, ConfigMountFsType};
 use crate::ctor::dtor;
 use crate::fs::dev_fs::DevDiskOption;
@@ -108,11 +108,11 @@ pub fn mount_nonroot_fs_according_to(
     user_key: &Option<sgx_key_128bit_t>,
     follow_symlink: bool,
 ) -> Result<()> {
-    let mc_ext2_opt = mount_configs
+    let mc_ext2_configs:Vec<_> = mount_configs
         .iter()
-        .find(|mc| mc.type_ == ConfigMountFsType::TYPE_EXT2);
-    if let Some(mc) = mc_ext2_opt {
-        // Setup disk metadata first if enabled Ext2
+        .filter(|mc| mc.type_ == ConfigMountFsType::TYPE_EXT2).collect();
+
+    for  &mc in mc_ext2_configs.iter() {
         setup_disk_meta_for_ext2(mc, user_key)?;
     }
 
@@ -154,11 +154,16 @@ pub fn mount_nonroot_fs_according_to(
                 mount_fs_at(ramfs, root, &mc.target, follow_symlink)?;
             }
             TYPE_DEVFS => {
-                let disk_options = if mc_ext2_opt.is_some() {
-                    vec![DevDiskOption::new(DEV_SWORNDISK)]
-                } else {
-                    vec![]
-                };
+                let disk_options: Vec<_> = mc_ext2_configs.iter().filter_map(|mc| {
+                    let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
+                    // Convert to &'static str for DevDiskOption
+                    let static_name: &'static str = match disk_name {
+                        DEV_SWORNDISK => DEV_SWORNDISK,
+                        DEV_CRYPTDISK => DEV_CRYPTDISK,
+                        _ => return None,
+                    };
+                    Some(DevDiskOption::new(static_name))
+                }).collect();
                 let devfs = dev_fs::init_devfs(&disk_options)?;
                 mount_fs_at(devfs, root, &mc.target, follow_symlink)?;
             }
@@ -198,8 +203,8 @@ pub fn mount_nonroot_fs_according_to(
         }
     }
 
-    if let Some(mc) = mc_ext2_opt {
-        let ext2 = open_ext2()?;
+    for mc in mc_ext2_configs {
+        let ext2 = open_ext2(mc)?;
         mount_fs_at(ext2, root, &mc.target, follow_symlink)?;
     }
     Ok(())
@@ -297,21 +302,23 @@ fn open_or_create_sefs_according_to(
     Ok(sefs)
 }
 
-fn open_ext2() -> Result<Arc<Ext2>> {
-    debug_assert!(SwornDiskMeta::is_setup());
+fn open_ext2(mc: &ConfigMount) -> Result<Arc<Ext2>> {
+    
+    // debug_assert!(SwornDiskMeta::is_setup());
+    let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
 
-    let sworndisk = DevDisk::open_or_create(DEV_SWORNDISK)?.disk();
-    let ext2 = match Ext2::open(sworndisk, Arc::new(OcclumTimeProvider)) {
+    let disk = DevDisk::open_or_create(disk_name)?.disk();
+    let ext2 = match Ext2::open(disk, Arc::new(OcclumTimeProvider)) {
         Err(e) if e == ext2_rs::FsError::WrongFs => {
-            let sworndisk = format_disk_for_ext2()?;
-            Ext2::open(sworndisk, Arc::new(OcclumTimeProvider))?
+            let disk = format_disk_for_ext2(disk_name)?;
+            Ext2::open(disk, Arc::new(OcclumTimeProvider))?
         }
         res => res?,
     };
     Ok(ext2)
 }
 
-fn format_disk_for_ext2() -> Result<Arc<dyn BlockDevice>> {
+fn format_disk_for_ext2(disk_name: &str) -> Result<Arc<dyn BlockDevice>> {
     // Format the SwornDisk using 'mke2fs' tool for Ext2
     let path = PathBuf::from("/sbin/mke2fs");
     let argv = vec![
@@ -319,13 +326,13 @@ fn format_disk_for_ext2() -> Result<Arc<dyn BlockDevice>> {
         CString::new("-q").unwrap(),
         CString::new("-t").unwrap(),
         CString::new("ext2").unwrap(),
-        CString::new("/dev/".to_owned() + DEV_SWORNDISK).unwrap(),
+        CString::new("/dev/".to_owned() + disk_name).unwrap(),
     ];
     let pid = process::do_spawn(&path.to_str().unwrap(), &argv, &[], &[], None, &current!())?;
     let _ = process::do_wait4(pid as _, core::ptr::null_mut(), 0)?;
 
-    let sworndisk = DevDisk::open_or_create(DEV_SWORNDISK)?.disk();
-    Ok(sworndisk)
+    let disk = DevDisk::open_or_create(disk_name)?.disk();
+    Ok(disk)
 }
 
 fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t>) -> Result<()> {
@@ -335,7 +342,19 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
         return_errno!(EINVAL, "Disk size is expected for Ext2");
     }
     let source_path = mc.source.as_ref();
-    SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path)
+    let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
+    match disk_name {
+        DEV_SWORNDISK => {
+            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path)?;
+        },
+        DEV_CRYPTDISK => {
+            CryptDiskMeta::setup(disk_size.unwrap(), source_path)?;
+        },
+        _ => {
+            return_errno!(EINVAL, "Unsupported disk type for Ext2");
+        }
+    }
+    Ok(())
 }
 
 /// Manage all mounted SEFSes globally.

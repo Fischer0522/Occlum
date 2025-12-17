@@ -1,9 +1,10 @@
 //! Block device wrapper, currently used for the DevFS.
 use super::{BlockDevice, BlockDeviceExt, RawDisk, GB};
+use crate::blk::crypt_disk::CryptDisk;
 use crate::fs::*;
 use crate::prelude::*;
 use crate::util::sgx::get_autokey;
-
+pub use crate::error::Result;
 use core::any::Any;
 use rcore_fs::vfs::{self, FileType, INode, Metadata, Timespec};
 use std::path::PathBuf;
@@ -13,9 +14,14 @@ lazy_static! {
     pub static ref SWORNDISK: RwLock<Option<Arc<SwornDisk<RawDisk>>>> = { RwLock::new(None) };
     pub static ref SWORNDISK_METADATA: RwLock<SwornDiskMeta> =
         { RwLock::new(SwornDiskMeta::default()) };
+
+    pub static ref CRYPTDISK: RwLock<Option<Arc<CryptDisk<RawDisk>>>> = { RwLock::new(None) };
+    pub static ref CRYPTDISK_METADATA: RwLock<SwornDiskMeta> =
+        { RwLock::new(SwornDiskMeta::default()) };
 }
 
 pub const DEV_SWORNDISK: &str = "sworndisk";
+pub const DEV_CRYPTDISK: &str = "cryptdisk";
 
 /// Block device wrapper.
 pub struct DevDisk {
@@ -53,7 +59,29 @@ impl DevDisk {
                     sworndisk_opt.insert(sworndisk.clone());
                     sworndisk
                 }
-            }
+            },
+            DEV_CRYPTDISK => {
+                let mut cryptdisk_opt = CRYPTDISK.write().unwrap();
+                if let Some(cryptdisk) = cryptdisk_opt.as_ref() {
+                    cryptdisk.clone()
+                } else {
+                    let metadata = CRYPTDISK_METADATA.read().unwrap();
+                    if !metadata.is_setup {
+                        return_errno!(EINVAL, "CryptDisk not set up");
+                    }
+                    let total_blocks = metadata.size / BLOCK_SIZE;
+                    let image_path = {
+                        let mut path = metadata.image_dir.clone();
+                        path.push("cryptdisk.image");
+                        path
+                    };
+                    let raw_disk =
+                        RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
+                    let cryptdisk = Arc::new(CryptDisk::create(raw_disk));
+                    cryptdisk_opt.insert(cryptdisk.clone());
+                    cryptdisk
+                }
+            },
             _ => return_errno!(EINVAL, "Unrecognized block device"),
         };
         Ok(Self { disk })
@@ -116,6 +144,14 @@ impl INode for DevDisk {
         Ok(())
     }
 
+    fn resize(&self, len: usize) -> vfs::Result<()> {
+        // Block device has fixed size, check if requested size is within capacity
+        if len > self.disk.total_bytes() {
+            return Err(vfs::FsError::NoDeviceSpace);
+        }
+        Ok(())
+    }
+
     fn as_any_ref(&self) -> &dyn Any {
         self
     }
@@ -128,6 +164,7 @@ fn rw_args_block_aligned(offset: usize, buf_len: usize) -> bool {
         false
     }
 }
+
 
 /// Metadata for SwornDisk.
 #[derive(Debug)]
@@ -148,6 +185,7 @@ impl Default for SwornDiskMeta {
         }
     }
 }
+
 
 impl SwornDiskMeta {
     pub fn setup(
@@ -178,5 +216,46 @@ impl SwornDiskMeta {
 
     pub fn is_setup() -> bool {
         SWORNDISK_METADATA.read().unwrap().is_setup
+    }
+}
+
+
+#[derive(Debug)]
+pub struct CryptDiskMeta {
+    size: usize,
+    image_dir: PathBuf,
+    is_setup: bool,
+}
+
+impl Default for CryptDiskMeta {
+    fn default() -> Self {
+        Self {
+            size: 0,
+            image_dir: PathBuf::from("run"),
+            is_setup: false,
+        }
+    }
+}
+
+impl CryptDiskMeta {
+    pub fn setup(disk_size: u64, source_path: Option<&PathBuf>) -> Result<()> {
+        let mut metadata = CRYPTDISK_METADATA.write().unwrap();
+        if metadata.is_setup {
+
+            return_errno!(EEXIST, "CryptDisk already set up");
+        };
+        if disk_size < (5 * GB) as _ {
+            return_errno!(EINVAL, "Disk size too small for CryptDisk");
+        };
+        metadata.size = disk_size as _;
+        if let Some(source_path) = source_path {
+            metadata.image_dir = source_path.clone();
+        }
+        metadata.is_setup = true;
+        Ok(()) 
+    }
+
+    pub fn is_setup() -> bool {
+        CRYPTDISK_METADATA.read().unwrap().is_setup
     }
 }
