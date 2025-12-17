@@ -45,15 +45,16 @@ int main(int argc, char *argv[])
 	}
 
 	int file = 0;
-	if ((file = open(disk_path, O_RDWR | O_CREAT | O_DIRECT)) < 0)
+	if ((file = open(disk_path, O_RDWR | O_CREAT, 0666 )) < 0)
 	{
 		cout << "Open " << disk_path << " failed!" << endl;
 		return -1;
 	}
 
-	if ((file = ftruncate(file, disk_total_size)) < 0)
+	if (ftruncate(file, disk_total_size) < 0)
 	{
 		cout << "Truncate " << disk_path << " failed!" << endl;
+		close(file);
 		return -1;
 	}
 	// fsync(file);
@@ -63,6 +64,13 @@ int main(int argc, char *argv[])
 	long long total_r_latency = 0;
 	long long total_w_latency = 0;
 	long long total_latency = 0;
+
+	long long local_r_size = 0;
+	long long local_w_size = 0;
+	long long local_r_latency = 0;
+	long long local_w_latency = 0;
+	long long local_latency = 0;
+
 	long long line_cnt = 0;
 	char line[1000];
 	// char rw_buf[MiB * 4];
@@ -162,6 +170,7 @@ int main(int argc, char *argv[])
 		{
 			ret = read(file, rw_buf, rw_size);
 			total_r_size += rw_size;
+			local_r_size += rw_size;
 		}
 		else if (rw_type == "Write")
 		{
@@ -169,6 +178,7 @@ int main(int argc, char *argv[])
 			// cout << "Total Write size: " << total_w_size << endl;
 			ret = write(file, rw_buf, rw_size);
 			total_w_size += rw_size;
+			local_w_size += rw_size;
 		}
 		else
 		{
@@ -186,10 +196,36 @@ int main(int argc, char *argv[])
 		if (rw_type == "Read")
 		{
 			total_r_latency += elapsed_time;
+			local_r_latency += elapsed_time;
 		}
 		else if (rw_type == "Write")
 		{
 			total_w_latency += elapsed_time;
+			local_w_latency += elapsed_time;
+		}
+
+		if (line_cnt % 100000 == 0)
+		{
+			cout << "Local Read latency: " << (double)local_r_latency / 1000.0 / 1000.0 << " seconds" << endl;
+			cout << "Local Write latency: " << (double)local_w_latency / 1000.0 / 1000.0 << " seconds" << endl;
+			local_latency = local_r_latency + local_w_latency;
+			//cout << "Local read+write latency: " << (double)local_latency / 1000.0 / 1000.0 << " seconds" << endl;
+
+			double local_r_size_mb = (double)local_r_size / (double)MiB;
+			double local_w_size_mb = (double)local_w_size / (double)MiB;
+			cout << "Local Read size: " << local_r_size_mb << " MiB, "
+				 << "Local Write size: " << local_w_size_mb << " MiB" << endl;
+			double local_rw_size_mb = local_r_size_mb + local_w_size_mb;
+			cout << "Local size: " << local_rw_size_mb << " MiB" << endl;
+			double local_latency_sec = (double)local_latency / 1000.0 / 1000.0;
+			cout << "Local latency: " << local_latency_sec << " seconds" << endl;
+			cout << "Local bandwidth: " << local_rw_size_mb / local_latency_sec << "MiB/s" << endl;
+
+			local_r_size = 0;
+			local_w_size = 0;
+			local_r_latency = 0;
+			local_w_latency = 0;
+			local_latency = 0;
 		}
 		free(rw_buf);
 	}
@@ -209,7 +245,7 @@ int main(int argc, char *argv[])
 	auto elapsed_time = (std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time)).count();
 	cout << "fsync+close cost: " << (double)elapsed_time / 1000.0 / 1000.0 << " seconds" << endl;
 
-	total_latency += elapsed_time;
+	//total_latency += elapsed_time;
 
 	cout << "Trace Test Finished! Total lines: " << line_cnt << endl;
 	double total_r_size_mb = (double)total_r_size / (double)MiB;

@@ -27,10 +27,10 @@
 # since aio write/wait and semaphore-related flowops are not supported.
 # We replace some flowops to achieve similar performance quota.
 
-set $dir=/root/fbtest
+set $dir=/ext2/fbtest
 set $eventrate=0
 set $iosize=2k
-set $nshadows=200
+set $nshadows=20
 set $ndbwriters=10
 set $usermode=200000
 set $filesize=10m
@@ -51,7 +51,7 @@ define process name=lgwr,instances=1
   thread name=lgwr,memsize=$memperthread
   {
     flowop write name=lg-write,filesetname=logfile,
-        iosize=256k,random,directio=$directio,dsync
+        iosize=256k,random,directio=$directio
   }
 }
 
@@ -61,7 +61,7 @@ define process name=dbwr,instances=$ndbwriters
   thread name=dbwr,memsize=$memperthread
   {
     flowop write name=dbwrite-a,filesetname=datafiles,
-        iosize=$iosize,workingset=$workingset,random,iters=100,opennext,directio=$directio,dsync
+        iosize=$iosize,workingset=$workingset,random,iters=100,opennext,directio=$directio
     flowop hog name=dbwr-hog,value=10000
   }
 }

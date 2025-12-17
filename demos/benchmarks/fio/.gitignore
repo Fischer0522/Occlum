@@ -2,3 +2,4 @@ fio_src/
 occlum_instance/
 output.txt
 result.json
+benchmark_results/

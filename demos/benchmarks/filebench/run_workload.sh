@@ -25,7 +25,7 @@ new_json="$(jq --argjson THREAD_NUM ${TCS_NUM} '.resource_limits.user_space_size
     .resource_limits.kernel_space_heap_size = "5000MB" |
     .resource_limits.kernel_space_heap_max_size="5000MB" |
     .resource_limits.max_num_of_threads = $THREAD_NUM |
-    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "30GB"}}]' Occlum.json)" && \
+    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "30GB","disk_name":"sworndisk"}}]' Occlum.json)" && \
 echo "${new_json}" > Occlum.json
 # 2. Copy files into Occlum Workspace and build
 rm -rf image
