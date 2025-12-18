@@ -9,7 +9,6 @@ NC='\033[0m'
 SCRIPT_DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 BOMFILE=${SCRIPT_DIR}/filebench.yaml
 OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
-RESULT_JSON="${OUTPUT_DIR}/filebench_benchmark_result.json"
 
 # Workloads to test
 WORKLOADS=("fileserver" "oltp" "varmail" "videoserver")
@@ -156,6 +155,9 @@ function main() {
 
     mkdir -p "${OUTPUT_DIR}"
     check_filebench
+
+    # Set result JSON filename with workload name
+    local RESULT_JSON="${OUTPUT_DIR}/${selected_workload}_benchmark_result.json"
 
     local all_results=()
 

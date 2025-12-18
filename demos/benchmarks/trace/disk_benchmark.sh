@@ -9,7 +9,6 @@ NC='\033[0m'
 SCRIPT_DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 BOMFILE=${SCRIPT_DIR}/trace.yaml
 OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
-RESULT_JSON="${OUTPUT_DIR}/trace_benchmark_result.json"
 
 # Disk types to test
 DISK_TYPES=("sefs" "sworndisk" "cryptdisk")
@@ -138,6 +137,9 @@ if [ -n "$1" ]; then
 fi
 
 compile_trace
+
+# Set result JSON filename with trace name
+RESULT_JSON="${OUTPUT_DIR}/${TRACE_FILE}_benchmark_result.json"
 
 echo -e "${YELLOW}Starting trace benchmark with trace file: ${TRACE_FILE}${NC}" >&2
 
