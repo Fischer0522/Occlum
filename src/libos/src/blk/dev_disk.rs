@@ -47,13 +47,19 @@ impl DevDisk {
                         path.push("sworndisk.image");
                         path
                     };
+                    println!("cache size is {}", metadata.cache_size);
+                    let config = sworndisk_v2::Config {
+                        cache_size: metadata.cache_size,
+                        two_level_caching: true,
+                        delayed_reclamation: true,
+                    };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
                     let root_key = metadata.root_key;
 
                     let sworndisk = Arc::new(
-                        SwornDisk::open(raw_disk.clone(), root_key, None).unwrap_or_else(|_e| {
-                            SwornDisk::create(raw_disk, root_key, None).unwrap()
+                        SwornDisk::open(raw_disk.clone(), root_key, None,Some(config)).unwrap_or_else(|_e| {
+                            SwornDisk::create(raw_disk, root_key, None,Some(config)).unwrap()
                         }),
                     );
                     sworndisk_opt.insert(sworndisk.clone());
@@ -77,7 +83,7 @@ impl DevDisk {
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
-                    let cryptdisk = Arc::new(CryptDisk::create(raw_disk));
+                    let cryptdisk = Arc::new(CryptDisk::create(raw_disk, metadata.cache_size));
                     cryptdisk_opt.insert(cryptdisk.clone());
                     cryptdisk
                 }
@@ -170,6 +176,7 @@ fn rw_args_block_aligned(offset: usize, buf_len: usize) -> bool {
 #[derive(Debug)]
 pub struct SwornDiskMeta {
     size: usize,
+    cache_size: usize,
     root_key: AeadKey,
     image_dir: PathBuf,
     is_setup: bool,
@@ -179,6 +186,7 @@ impl Default for SwornDiskMeta {
     fn default() -> Self {
         Self {
             size: 0,
+            cache_size: 0,
             root_key: AeadKey::default(),
             image_dir: PathBuf::from("run"),
             is_setup: false,
@@ -192,6 +200,7 @@ impl SwornDiskMeta {
         disk_size: u64,
         user_key: &Option<sgx_key_128bit_t>,
         source_path: Option<&PathBuf>,
+        cache_size: Option<u64>,
     ) -> Result<()> {
         let mut metadata = SWORNDISK_METADATA.write().unwrap();
         if metadata.is_setup {
@@ -201,6 +210,7 @@ impl SwornDiskMeta {
             return_errno!(EINVAL, "Disk size too small for SwornDisk");
         };
         metadata.size = disk_size as _;
+        metadata.cache_size = cache_size.unwrap_or(0) as _;
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }
@@ -223,6 +233,7 @@ impl SwornDiskMeta {
 #[derive(Debug)]
 pub struct CryptDiskMeta {
     size: usize,
+    cache_size: usize,
     image_dir: PathBuf,
     is_setup: bool,
 }
@@ -231,6 +242,7 @@ impl Default for CryptDiskMeta {
     fn default() -> Self {
         Self {
             size: 0,
+            cache_size: 0,
             image_dir: PathBuf::from("run"),
             is_setup: false,
         }
@@ -238,7 +250,11 @@ impl Default for CryptDiskMeta {
 }
 
 impl CryptDiskMeta {
-    pub fn setup(disk_size: u64, source_path: Option<&PathBuf>) -> Result<()> {
+    pub fn setup(
+        disk_size: u64,
+        source_path: Option<&PathBuf>,
+        cache_size: Option<u64>,
+    ) -> Result<()> {
         let mut metadata = CRYPTDISK_METADATA.write().unwrap();
         if metadata.is_setup {
 
@@ -248,6 +264,7 @@ impl CryptDiskMeta {
             return_errno!(EINVAL, "Disk size too small for CryptDisk");
         };
         metadata.size = disk_size as _;
+        metadata.cache_size = cache_size.unwrap_or(0) as _;
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }

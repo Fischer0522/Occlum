@@ -26,12 +26,12 @@ fi
 rm -rf occlum_instance && occlum new occlum_instance
 cd occlum_instance
 TCS_NUM=$(($(nproc) * 2))
-new_json="$(jq --argjson THREAD_NUM ${TCS_NUM} '.resource_limits.user_space_size="5000MB" |
-    .resource_limits.user_space_max_size = "5000MB" |
-    .resource_limits.kernel_space_heap_size = "5000MB" |
-    .resource_limits.kernel_space_heap_max_size="5000MB" |
+new_json="$(jq --argjson THREAD_NUM ${TCS_NUM} '.resource_limits.user_space_size="1500MB" |
+    .resource_limits.user_space_max_size = "2000MB" |
+    .resource_limits.kernel_space_heap_size = "2000MB" |
+    .resource_limits.kernel_space_heap_max_size="2000MB" |
     .resource_limits.max_num_of_threads = $THREAD_NUM |
-    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "30GB","disk_name":"cryptdisk"}}]' Occlum.json)" && \
+    .mount += [{"target": "/ext2", "type": "ext2", "options": {"disk_size": "60GB","disk_name":"sworndisk","cache_size":"250MB"}}]' Occlum.json)" && \
 echo "${new_json}" > Occlum.json
 
 # 2. Copy files into Occlum instance and build

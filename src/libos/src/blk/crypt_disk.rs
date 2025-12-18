@@ -1,4 +1,7 @@
+use lru::LruCache;
+use spin::Mutex;
 use sworndisk_v2::{BlockId, BlockSet, Buf, BufMut, BufRef, Errno as SwornErrno, Error as SwornError};
+use core::num::NonZeroUsize;
 use std::fmt;
 use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE};
 use std::vec::Vec;
@@ -8,6 +11,7 @@ use ext2_rs::{Bid, BlockDevice, FsError as Ext2Error};
 
 pub struct CryptDisk<D: BlockSet> {
     disk: D,
+    cache: Option<Mutex<LruCache<Bid, Buf>>>,
 }
 
 struct BufMutVec<'a> {
@@ -45,20 +49,36 @@ impl<'a> BufMutVec<'a> {
 
 
 impl<D: BlockSet> CryptDisk<D> {
-    pub fn create(disk: D) -> Self {
+    pub fn create(disk: D,cache_size: usize) -> Self {
         warn!("CryptDisk::create");
-        Self { disk }
+        if cache_size > 0 {
+            let cache_size = cache_size / BLOCK_SIZE;
+            Self { disk, cache: Some(Mutex::new(LruCache::new(NonZeroUsize::new(cache_size).unwrap())))}
+        } else {
+            Self { disk, cache: None}
+        }
     }
-    pub fn open(disk: D) -> Self {
-        Self { disk }
-    }
-    pub fn read_block(&self, bid: Bid, block: BufMut) -> Result<(), Ext2Error> {
+
+    pub fn read_block(&self, bid: Bid, mut block: BufMut) -> Result<(), Ext2Error> {
+        // Check cache first (cache stores plaintext)
+        if let Some(cache) = &self.cache {
+            if let Some(buf) = cache.lock().get(&bid) {
+                block.as_mut_slice().copy_from_slice(buf.as_slice());
+                return Ok(())
+            }
+        }
+        // Cache miss: read from disk and decrypt
         dummy_decrypt();
         self.disk.read(bid as _, block)?;
         Ok(())
     }
 
     pub fn write_block(&self, bid: Bid, block: BufRef) -> Result<(), Ext2Error> {
+        if let Some(cache) = &self.cache {
+            let mut buf = Buf::alloc(block.nblocks())?;
+            buf.as_mut_slice().copy_from_slice(block.as_slice());
+            cache.lock().put(bid, buf);
+        }
         dummy_encrypt();
         self.disk.write(bid as _, block)?;
         Ok(())
@@ -68,10 +88,37 @@ impl<D: BlockSet> CryptDisk<D> {
         let mut buf_vec = BufMutVec::from_bufs(blocks);
         let n_blocks = buf_vec.nblocks();
 
+        // Track which blocks are cached
+        let mut cached = vec![false; n_blocks];
+        let mut all_cached = true;
+
+        if let Some(cache) = &self.cache {
+            let mut cache_guard = cache.lock();
+            for i in 0..n_blocks {
+                if let Some(buf) = cache_guard.get(&(bid + i as Bid)) {
+                    buf_vec.nth_buf_mut_slice(i).copy_from_slice(buf.as_slice());
+                    cached[i] = true;
+                } else {
+                    all_cached = false;
+                }
+            }
+        } else {
+            all_cached = false;
+        }
+
+        // If all blocks are cached, return early
+        if all_cached {
+            return Ok(());
+        }
+
+        // Read from disk and fill uncached blocks
         let mut cipher_buf = Buf::alloc(n_blocks)?;
         self.disk.read(bid as _, cipher_buf.as_mut())?;
 
         for i in 0..n_blocks {
+            if cached[i] {
+                continue; // Skip already cached blocks
+            }
             let plain_buf = buf_vec.nth_buf_mut_slice(i);
             dummy_decrypt();
             plain_buf.copy_from_slice(&cipher_buf.as_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE]);
@@ -86,6 +133,11 @@ impl<D: BlockSet> CryptDisk<D> {
         for (i, block) in blocks.iter().enumerate() {
             let plain_buf = &mut buf.as_mut_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE];
             dummy_encrypt();
+            if let Some(cache) = &self.cache {
+                let mut buf = Buf::alloc(1)?;
+                buf.as_mut_slice().copy_from_slice(block);
+                cache.lock().put(bid + i as Bid, buf);
+            }
             plain_buf.copy_from_slice(block);
         }
         self.disk.write(bid as _, buf.as_ref())?;

@@ -2,15 +2,16 @@
 
 [global]
 name=fio-rand-read
-filename=/root/fio-rand-read
+filename=/ext2/fio-rand-read-test
 rw=randread
 bs=4K
-direct=0
+direct=1
 numjobs=1
-time_based
-runtime=100
+ioengine=sync
+fsync_on_close=1
+time_based=1
+runtime=20
 
 [file1]
-size=256M
-ioengine=sync
+size=35G
 iodepth=16

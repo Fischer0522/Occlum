@@ -343,12 +343,13 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
     }
     let source_path = mc.source.as_ref();
     let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
+    let cache_size = mc.options.cache_size;
     match disk_name {
         DEV_SWORNDISK => {
-            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path)?;
+            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path, cache_size)?;
         },
         DEV_CRYPTDISK => {
-            CryptDiskMeta::setup(disk_size.unwrap(), source_path)?;
+            CryptDiskMeta::setup(disk_size.unwrap(), source_path, cache_size)?;
         },
         _ => {
             return_errno!(EINVAL, "Unsupported disk type for Ext2");
