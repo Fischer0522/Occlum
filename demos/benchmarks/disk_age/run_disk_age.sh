@@ -24,7 +24,7 @@ FILL_STEP_PERCENT=10  # Fill 10% of disk at each step
 MAX_FILL_PERCENT=90   # Stop at 90% full
 
 # Test configuration
-FILL_METHOD="seq-write"    # Use sequential write to fill disk
+FILL_METHOD="rand-write"    # Use random write to fill disk
 TEST_METHOD="rand-write"   # Use random write to test performance
 
 function check_fio() {
@@ -116,10 +116,10 @@ direct=1
 fsync_on_close=1
 time_based=0
 
-# Job 1: Fill disk with sequential writes
-[fill-seq-write]
-rw=write
-bs=256k
+# Job 1: Fill disk with random writes
+[fill-rand-write]
+rw=randwrite
+bs=4k
 filename=${TEST_PATH}
 size=${fill_size_bytes}
 
@@ -251,7 +251,7 @@ function parse_throughput_to_mbs() {
 function run_aging_experiment() {
     echo -e "${GREEN}========== Starting Disk Aging Experiment ==========${NC}"
     echo -e "${YELLOW}Disk Type: ${DISK_NAME}${NC}"
-    echo -e "${YELLOW}Strategy: Fill disk with sequential writes, test with random writes${NC}"
+    echo -e "${YELLOW}Strategy: Random write to fill disk, random write to test performance${NC}"
     echo -e "${YELLOW}WAF Measurement: Cumulative (includes both fill and test operations)${NC}"
     echo -e "${YELLOW}Note: Each test uses a fresh Occlum instance to avoid interference${NC}\n"
 
