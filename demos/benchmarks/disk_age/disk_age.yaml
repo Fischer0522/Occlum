@@ -1,0 +1,16 @@
+includes:
+  - base.yaml
+# disk_age experiment
+targets:
+  # copy fio binary
+  - target: /bin
+    copy:
+      - files:
+        - ../../fio/fio_src/fio
+  # copy config files
+  - target: /configs
+    copy:
+      - files:
+        - ../configs/disk_age_seq_write.fio
+        - ../configs/disk_age_rand_write.fio
+
