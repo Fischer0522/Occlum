@@ -82,14 +82,90 @@ function fill_disk() {
     echo -e "${BLUE}Filling disk to ${fill_percent}% (writing $((size_bytes / 1024 / 1024 / 1024))GB)...${NC}"
 
     cd ${instance_name}
+    # Run fill operation, suppress WAF stats output (we only care about test phase WAF)
     occlum run /bin/fio \
         --filename="${TEST_PATH}" \
         --size=${size_bytes} \
         "/configs/disk_age_seq_write.fio" > /dev/null 2>&1
+
     cd ..
 
     echo -e "${GREEN}Disk filled to ${fill_percent}%${NC}"
 }
+
+function fill_and_test_performance() {
+    local instance_name=$1
+    local fill_percent=$2
+    local fill_size_bytes=$3
+    local test_size_bytes=$4
+
+    echo -e "${BLUE}Filling disk to ${fill_percent}% ($(($fill_size_bytes / 1024 / 1024 / 1024))GB) and testing...${NC}" >&2
+
+    cd ${instance_name}
+
+    # Create a compound fio job file that runs fill then test in one execution
+    cat > image/configs/fill_and_test.fio <<EOF
+# Compound job: fill disk then test performance
+# This runs in a single fio execution, so WAF stats are cumulative
+
+[global]
+ioengine=sync
+thread=1
+numjobs=1
+direct=1
+fsync_on_close=1
+time_based=0
+
+# Job 1: Fill disk with sequential writes
+[fill-seq-write]
+rw=write
+bs=256k
+filename=${TEST_PATH}
+size=${fill_size_bytes}
+
+# Job 2: Test performance with random writes
+[test-rand-write]
+rw=randwrite
+bs=4k
+filename=${TEST_PATH}-perf
+size=${test_size_bytes}
+EOF
+
+    occlum build > /dev/null 2>&1
+
+    echo -e "${GREEN}Running compound test (fill + performance test)...${NC}" >&2
+
+    # Run the compound fio job (both fill and test in one execution, cumulative WAF)
+    local output=$(occlum run /bin/fio /configs/fill_and_test.fio 2>&1)
+
+    # Print WAF stats to stderr
+    echo "$output" | grep -A5 "WAF Statistics" >&2 || true
+
+    cd ..
+
+    # Parse throughput from the second job (test-rand-write) output
+    # Look for the last WRITE: line which should be from the random write test
+    local throughput=$(echo "$output" | grep -oP 'WRITE:.*bw=\K[0-9.]+[KMGT]?i?B/s' | tail -1)
+    if [ -z "$throughput" ]; then
+        throughput=$(echo "$output" | grep -oP 'bw=\K[0-9.]+[KMGT]?i?B/s' | tail -1)
+    fi
+    if [ -z "$throughput" ]; then
+        echo -e "${RED}Warning: Failed to parse throughput from FIO output${NC}" >&2
+        echo -e "${RED}FIO output (last 1000 chars):${NC}" >&2
+        echo "$output" | tail -c 1000 >&2
+        throughput="0"
+    fi
+
+    # Parse WAF from output
+    local waf=$(echo "$output" | grep -oP 'WAF:\s+\K[0-9.]+' | tail -1)
+    if [ -z "$waf" ]; then
+        waf="N/A"
+    fi
+
+    # Return both throughput and WAF (only this line goes to stdout)
+    echo "${throughput},${waf}"
+}
+
 
 function test_performance() {
     local instance_name=$1
@@ -99,10 +175,15 @@ function test_performance() {
     echo -e "${BLUE}Testing random write performance at ${fill_percent}% fill...${NC}"
 
     cd ${instance_name}
+    # Capture all output including WAF stats printed at exit
     local output=$(occlum run /bin/fio \
         --filename="${TEST_PATH}-perf" \
         --size=${test_size_bytes} \
         "/configs/disk_age_rand_write.fio" 2>&1)
+
+    # Print WAF stats to stderr (so it doesn't interfere with return value)
+    echo "$output" | grep -A5 "WAF Statistics" >&2 || true
+
     cd ..
 
     # Parse throughput from fio output (try multiple patterns)
@@ -115,10 +196,17 @@ function test_performance() {
 
     if [ -z "$throughput" ]; then
         echo -e "${RED}Warning: Failed to parse throughput from FIO output${NC}" >&2
-        echo "0"
-    else
-        echo "$throughput"
+        throughput="0"
     fi
+
+    # Parse WAF from output
+    local waf=$(echo "$output" | grep -oP 'WAF:\s+\K[0-9.]+' | tail -1)
+    if [ -z "$waf" ]; then
+        waf="N/A"
+    fi
+
+    # Return both throughput and WAF (separated by comma)
+    echo "${throughput},${waf}"
 }
 
 function parse_throughput_to_mbs() {
@@ -164,10 +252,11 @@ function run_aging_experiment() {
     echo -e "${GREEN}========== Starting Disk Aging Experiment ==========${NC}"
     echo -e "${YELLOW}Disk Type: ${DISK_NAME}${NC}"
     echo -e "${YELLOW}Strategy: Fill disk with sequential writes, test with random writes${NC}"
+    echo -e "${YELLOW}WAF Measurement: Cumulative (includes both fill and test operations)${NC}"
     echo -e "${YELLOW}Note: Each test uses a fresh Occlum instance to avoid interference${NC}\n"
 
     # Initialize CSV file with header
-    echo "disk_name,fill_percent,throughput_mbs" > "$RESULT_CSV"
+    echo "disk_name,fill_percent,throughput_mbs,waf" > "$RESULT_CSV"
     echo -e "${GREEN}Initialized CSV file: ${RESULT_CSV}${NC}"
 
     # Performance test size (1GB for random write test)
@@ -186,18 +275,18 @@ function run_aging_experiment() {
         # Step 1: Initialize fresh Occlum instance
         init_occlum_instance "$instance_name"
 
-        # Step 2: Fill disk to target level with sequential writes
-        # We need to write the cumulative amount to reach this fill level
+        # Step 2: Calculate fill size
         cumulative_bytes=$(calculate_size $fill_percent)
-        fill_disk "$instance_name" "$fill_percent" "$cumulative_bytes"
 
-        # Step 3: Test performance with random writes
-        local throughput_str=$(test_performance "$instance_name" "$fill_percent" "$test_size_bytes")
+        # Step 3: Fill disk and test performance in one occlum run (cumulative WAF)
+        local result=$(fill_and_test_performance "$instance_name" "$fill_percent" "$cumulative_bytes" "$test_size_bytes")
+        local throughput_str=$(echo "$result" | cut -d',' -f1)
+        local waf=$(echo "$result" | cut -d',' -f2)
         local throughput_mbs=$(parse_throughput_to_mbs "$throughput_str")
 
         # Step 4: Save result to CSV immediately
-        echo "${DISK_NAME},${fill_percent},${throughput_mbs}" >> "$RESULT_CSV"
-        echo -e "${GREEN}✓ Fill: ${fill_percent}% | Random Write Throughput: ${throughput_mbs} MB/s${NC}"
+        echo "${DISK_NAME},${fill_percent},${throughput_mbs},${waf}" >> "$RESULT_CSV"
+        echo -e "${GREEN}✓ Fill: ${fill_percent}% | Random Write Throughput: ${throughput_mbs} MB/s | WAF: ${waf}${NC}"
         echo -e "${GREEN}  Result saved to CSV${NC}"
 
         # Step 5: Clean up this instance to save space
@@ -253,10 +342,20 @@ try:
             if disk_name not in results:
                 results[disk_name] = {
                     'fill_levels': [],
-                    'throughputs': []
+                    'throughputs': [],
+                    'wafs': []
                 }
             results[disk_name]['fill_levels'].append(int(row['fill_percent']))
             results[disk_name]['throughputs'].append(float(row['throughput_mbs']))
+            # Handle WAF, which might be "N/A"
+            waf_value = row.get('waf', 'N/A')
+            if waf_value == 'N/A' or waf_value == '':
+                results[disk_name]['wafs'].append(None)
+            else:
+                try:
+                    results[disk_name]['wafs'].append(float(waf_value))
+                except ValueError:
+                    results[disk_name]['wafs'].append(None)
 
     output = {
         'disk_size_gb': disk_size_gb,

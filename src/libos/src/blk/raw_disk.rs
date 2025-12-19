@@ -91,6 +91,12 @@ impl BlockSet for RawDisk {
             }
         }
 
+        // WAF Statistics: count all physical writes
+        use sworndisk_v2::{WAF_STATS, CONFIG};
+        if CONFIG.get().stat_waf {
+            WAF_STATS.add_physical(buf_slice.len() as u64);
+        }
+
         Ok(())
     }
 

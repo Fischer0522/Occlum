@@ -2,15 +2,15 @@
 
 [global]
 name=fio-seq-write
-filename=/root/fio-seq-write
+filename=/ext2/fio-seq-write
 rw=write
 bs=256K
 direct=0
 numjobs=1
 time_based
-runtime=100
+runtime=20
 
 [file1]
-size=256M
+size=10G
 ioengine=sync
 iodepth=16

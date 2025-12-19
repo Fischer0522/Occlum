@@ -1,6 +1,7 @@
 //! Block device wrapper, currently used for the DevFS.
 use super::{BlockDevice, BlockDeviceExt, RawDisk, GB};
 use crate::blk::crypt_disk::CryptDisk;
+use crate::ctor::dtor;
 use crate::fs::*;
 use crate::prelude::*;
 use crate::util::sgx::get_autokey;
@@ -8,7 +9,7 @@ pub use crate::error::Result;
 use core::any::Any;
 use rcore_fs::vfs::{self, FileType, INode, Metadata, Timespec};
 use std::path::PathBuf;
-use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE};
+use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, CONFIG};
 
 lazy_static! {
     pub static ref SWORNDISK: RwLock<Option<Arc<SwornDisk<RawDisk>>>> = { RwLock::new(None) };
@@ -18,6 +19,14 @@ lazy_static! {
     pub static ref CRYPTDISK: RwLock<Option<Arc<CryptDisk<RawDisk>>>> = { RwLock::new(None) };
     pub static ref CRYPTDISK_METADATA: RwLock<SwornDiskMeta> =
         { RwLock::new(SwornDiskMeta::default()) };
+}
+
+/// Print WAF statistics at program exit
+#[dtor]
+fn print_waf_stats_on_exit() {
+    if CONFIG.get().stat_waf {
+        WAF_STATS.print();
+    }
 }
 
 pub const DEV_SWORNDISK: &str = "sworndisk";
@@ -52,6 +61,7 @@ impl DevDisk {
                         cache_size: metadata.cache_size,
                         two_level_caching: true,
                         delayed_reclamation: true,
+                        stat_waf: true,
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
