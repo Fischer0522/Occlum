@@ -17,8 +17,8 @@ lazy_static! {
         { RwLock::new(SwornDiskMeta::default()) };
 
     pub static ref CRYPTDISK: RwLock<Option<Arc<CryptDisk<RawDisk>>>> = { RwLock::new(None) };
-    pub static ref CRYPTDISK_METADATA: RwLock<SwornDiskMeta> =
-        { RwLock::new(SwornDiskMeta::default()) };
+    pub static ref CRYPTDISK_METADATA: RwLock<CryptDiskMeta> =
+        { RwLock::new(CryptDiskMeta::default()) };
 }
 
 /// Print WAF statistics at program exit
@@ -212,6 +212,7 @@ impl SwornDiskMeta {
         source_path: Option<&PathBuf>,
         cache_size: Option<u64>,
     ) -> Result<()> {
+        println!("SwornDisk::setup");
         let mut metadata = SWORNDISK_METADATA.write().unwrap();
         if metadata.is_setup {
             return_errno!(EEXIST, "SwornDisk already set up");
@@ -265,6 +266,7 @@ impl CryptDiskMeta {
         source_path: Option<&PathBuf>,
         cache_size: Option<u64>,
     ) -> Result<()> {
+        println!("CryptDisk::setup");
         let mut metadata = CRYPTDISK_METADATA.write().unwrap();
         if metadata.is_setup {
 

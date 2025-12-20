@@ -342,6 +342,10 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
         return_errno!(EINVAL, "Disk size is expected for Ext2");
     }
     let source_path = mc.source.as_ref();
+    if mc.options.disk_name.is_none() 
+    {   
+        return_errno!(EINVAL, "Disk name is expected for Ext2");
+    }
     let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
     let cache_size = mc.options.cache_size;
     match disk_name {

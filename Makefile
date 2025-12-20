@@ -83,7 +83,11 @@ test-glibc:
 	@$(MAKE) --no-print-directory -C test test-glibc
 
 OCCLUM_PREFIX ?= /opt/occlum
-install: minimal_sgx_libs install_bins_and_libs
+install: minimal_sgx_libs install_tools install_bins_and_libs
+
+install_tools:
+	@$(MAKE) --no-print-directory -C tools/gen_internal_conf
+	@$(MAKE) --no-print-directory -C tools/copy_bom
 	@echo "Install headers and miscs ..."
 	@mkdir -p $(OCCLUM_PREFIX)/include/
 	@cp -r src/pal/include/*.h $(OCCLUM_PREFIX)/include
