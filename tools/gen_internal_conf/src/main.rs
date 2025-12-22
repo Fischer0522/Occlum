@@ -847,6 +847,8 @@ struct OcclumMountOptions {
     pub disk_size: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stat_waf: Option<bool>,
 }
 
 

@@ -61,7 +61,7 @@ impl DevDisk {
                         cache_size: metadata.cache_size,
                         two_level_caching: true,
                         delayed_reclamation: true,
-                        stat_waf: true,
+                        stat_waf: metadata.stat_waf,
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
@@ -187,6 +187,7 @@ fn rw_args_block_aligned(offset: usize, buf_len: usize) -> bool {
 pub struct SwornDiskMeta {
     size: usize,
     cache_size: usize,
+    stat_waf: bool,
     root_key: AeadKey,
     image_dir: PathBuf,
     is_setup: bool,
@@ -197,6 +198,7 @@ impl Default for SwornDiskMeta {
         Self {
             size: 0,
             cache_size: 0,
+            stat_waf: false,
             root_key: AeadKey::default(),
             image_dir: PathBuf::from("run"),
             is_setup: false,
@@ -211,6 +213,7 @@ impl SwornDiskMeta {
         user_key: &Option<sgx_key_128bit_t>,
         source_path: Option<&PathBuf>,
         cache_size: Option<u64>,
+        stat_waf: Option<bool>,
     ) -> Result<()> {
         println!("SwornDisk::setup");
         let mut metadata = SWORNDISK_METADATA.write().unwrap();
@@ -222,6 +225,7 @@ impl SwornDiskMeta {
         };
         metadata.size = disk_size as _;
         metadata.cache_size = cache_size.unwrap_or(0) as _;
+        metadata.stat_waf = stat_waf.unwrap_or(false);
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }

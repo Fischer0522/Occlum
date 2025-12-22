@@ -57,7 +57,8 @@ function init_occlum_instance() {
         .resource_limits.max_num_of_threads = $THREAD_NUM |
         .mount += [{"target": "/ext2", "type": "ext2", "options": {
             "disk_size": $DISK_SIZE,
-            "disk_name": $DISK_NAME
+            "disk_name": $DISK_NAME,
+            "stat_waf": false
         }}]' Occlum.json)"
     echo "${new_json}" > Occlum.json
 
