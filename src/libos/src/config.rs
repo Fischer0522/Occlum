@@ -194,6 +194,7 @@ pub struct ConfigMountOptions {
     pub disk_size: Option<u64>,
     pub disk_name: Option<String>,
     pub stat_waf: Option<bool>,
+    pub stat_cost: Option<bool>,
     pub index: u32,
 }
 
@@ -375,6 +376,7 @@ impl ConfigMountOptions {
         };
         let disk_name = input.disk_name.clone();
         let stat_waf = input.stat_waf;
+        let stat_cost = input.stat_cost;
         Ok(ConfigMountOptions {
             mac,
             layers,
@@ -383,6 +385,7 @@ impl ConfigMountOptions {
             disk_size,
             disk_name,
             stat_waf,
+            stat_cost,
             index: input.index,
         })
     }
@@ -538,6 +541,8 @@ struct InputConfigMountOptions {
     pub disk_name: Option<String>,
     #[serde(default)]
     pub stat_waf: Option<bool>,
+    #[serde(default)]
+    pub stat_cost: Option<bool>,
     #[serde(default)]
     pub index: u32,
 }

@@ -9,7 +9,7 @@ pub use crate::error::Result;
 use core::any::Any;
 use rcore_fs::vfs::{self, FileType, INode, Metadata, Timespec};
 use std::path::PathBuf;
-use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, CONFIG};
+use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, COST_STATS, CONFIG, print_all_cost_stats};
 
 lazy_static! {
     pub static ref SWORNDISK: RwLock<Option<Arc<SwornDisk<RawDisk>>>> = { RwLock::new(None) };
@@ -26,6 +26,16 @@ lazy_static! {
 fn print_waf_stats_on_exit() {
     if CONFIG.get().stat_waf {
         WAF_STATS.print();
+    }
+}
+
+/// Print Cost statistics at program exit
+#[dtor]
+fn print_cost_stats_on_exit() {
+    if CONFIG.get().stat_cost {
+        COST_STATS.print();
+        println!();
+        print_all_cost_stats();
     }
 }
 
@@ -62,6 +72,7 @@ impl DevDisk {
                         two_level_caching: true,
                         delayed_reclamation: true,
                         stat_waf: metadata.stat_waf,
+                        stat_cost: metadata.stat_cost,
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
@@ -188,6 +199,7 @@ pub struct SwornDiskMeta {
     size: usize,
     cache_size: usize,
     stat_waf: bool,
+    stat_cost: bool,
     root_key: AeadKey,
     image_dir: PathBuf,
     is_setup: bool,
@@ -197,8 +209,9 @@ impl Default for SwornDiskMeta {
     fn default() -> Self {
         Self {
             size: 0,
-            cache_size: 0,
+            cache_size: usize::MAX,
             stat_waf: false,
+            stat_cost: false,
             root_key: AeadKey::default(),
             image_dir: PathBuf::from("run"),
             is_setup: false,
@@ -214,6 +227,7 @@ impl SwornDiskMeta {
         source_path: Option<&PathBuf>,
         cache_size: Option<u64>,
         stat_waf: Option<bool>,
+        stat_cost: Option<bool>,
     ) -> Result<()> {
         println!("SwornDisk::setup");
         let mut metadata = SWORNDISK_METADATA.write().unwrap();
@@ -224,8 +238,9 @@ impl SwornDiskMeta {
             return_errno!(EINVAL, "Disk size too small for SwornDisk");
         };
         metadata.size = disk_size as _;
-        metadata.cache_size = cache_size.unwrap_or(0) as _;
+        metadata.cache_size = cache_size.unwrap_or(u64::MAX) as _;
         metadata.stat_waf = stat_waf.unwrap_or(false);
+        metadata.stat_cost = stat_cost.unwrap_or(false);
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }
