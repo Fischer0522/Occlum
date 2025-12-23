@@ -50,10 +50,14 @@ echo -e "${GREEN}  Cost Statistics Benchmark with FIO${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 
-# All tests
-TESTS=("seq-write" "rand-write" "seq-read" "rand-read")
+# Write tests (single phase)
+WRITE_TESTS=("seq-write" "rand-write")
 
-for TEST in "${TESTS[@]}"; do
+# Read tests (two phases: layout + read from /dev/sworndisk)
+READ_TESTS=("seq-read" "rand-read")
+
+# Run write tests
+for TEST in "${WRITE_TESTS[@]}"; do
     echo -e "${YELLOW}Running ${TEST} test...${NC}"
 
     cd ${SCRIPT_DIR}
@@ -76,10 +80,41 @@ for TEST in "${TESTS[@]}"; do
     cd ${SCRIPT_DIR}
 done
 
+# Run read tests (two phases, same occlum_instance to preserve sworndisk.image)
+for TEST in "${READ_TESTS[@]}"; do
+    echo -e "${YELLOW}Running ${TEST} test (Phase 1: Layout)...${NC}"
+
+    cd ${SCRIPT_DIR}
+    rm -rf occlum_instance
+    occlum new occlum_instance
+    cd occlum_instance
+
+    configure_occlum
+
+    rm -rf image
+    copy_bom -f ${BOMFILE} --root image --include-dir /opt/occlum/etc/template
+    occlum build
+
+    # Phase 1: Layout - create file to populate sworndisk
+    echo -e "${GREEN}Running: occlum run /bin/${FIO} /configs/${TEST}-layout.fio${NC}"
+    occlum run /bin/${FIO} "/configs/${TEST}-layout.fio" 2>&1 | tee ${RESULTS_DIR}/${TEST}-layout.log
+
+    echo -e "${YELLOW}Running ${TEST} test (Phase 2: Read from /dev/sworndisk)...${NC}"
+
+    # Phase 2: Read directly from /dev/sworndisk (skips ext2 file layout)
+    echo -e "${GREEN}Running: occlum run /bin/${FIO} /configs/${TEST}.fio${NC}"
+    occlum run /bin/${FIO} "/configs/${TEST}.fio" 2>&1 | tee ${RESULTS_DIR}/${TEST}.log
+
+    echo ""
+    echo -e "${GREEN}${TEST} test completed.${NC}"
+    echo ""
+    cd ${SCRIPT_DIR}
+done
+
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}  All tests completed!${NC}"
 echo -e "${GREEN}  Results directory: ${RESULTS_DIR}${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
-echo "Cost statistics (CPU cycles) are at the end of each log file."
-echo "Read tests automatically reset counters on first read to exclude layout overhead."
+echo "Cost statistics (CPU cycles) are printed on sync/fsync and at process exit."
+echo "Read tests: Phase 1 populates sworndisk, Phase 2 reads directly from /dev/sworndisk."

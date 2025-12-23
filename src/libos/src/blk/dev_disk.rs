@@ -9,7 +9,7 @@ pub use crate::error::Result;
 use core::any::Any;
 use rcore_fs::vfs::{self, FileType, INode, Metadata, Timespec};
 use std::path::PathBuf;
-use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, COST_STATS, CONFIG, print_all_cost_stats};
+use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, COST_STATS, CONFIG, print_all_cost_stats, print_cost_stats_json};
 
 lazy_static! {
     pub static ref SWORNDISK: RwLock<Option<Arc<SwornDisk<RawDisk>>>> = { RwLock::new(None) };
@@ -33,9 +33,9 @@ fn print_waf_stats_on_exit() {
 #[dtor]
 fn print_cost_stats_on_exit() {
     if CONFIG.get().stat_cost {
-        COST_STATS.print();
-        println!();
-        print_all_cost_stats();
+        println!("\n========== COST_STATS_JSON ==========");
+        print_cost_stats_json();
+        println!("=====================================");
     }
 }
 

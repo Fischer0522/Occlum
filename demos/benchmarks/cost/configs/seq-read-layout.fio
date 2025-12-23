@@ -1,0 +1,13 @@
+; Sequential Read Layout - Phase 1
+; Write file to ext2 to populate sworndisk with data
+[global]
+filename=/dev/sworndisk
+bs=256K
+direct=1
+ioengine=sync
+
+[layout]
+rw=write
+size=40G
+fsync_on_close=1
+end_fsync=1

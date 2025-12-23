@@ -1,15 +1,13 @@
 ; Sequential Read Test for Cost Statistics
+; Phase 2: Read directly from /dev/sworndisk (data populated by seq-read-layout.fio)
 [global]
-name=cost-seq-read
-filename=/ext2/fio-seq-read-test
-rw=read
+filename=/dev/sworndisk
 bs=256K
 direct=1
-time_based
-runtime=20
-
-[file1]
-size=40G
 ioengine=sync
-iodepth=16
 
+[seqread]
+rw=read
+size=40G
+time_based
+runtime=30
