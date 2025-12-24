@@ -1,0 +1,11 @@
+; 4K Random Read Test for two_level_caching optimization
+[global]
+name=optimization-rand-read-4k
+filename=/ext2/fio-rand-read-4k-test
+rw=randread
+bs=4K
+direct=1
+runtime=30
+
+[file1]
+size=40G

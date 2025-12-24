@@ -1,13 +1,15 @@
-use lru::LruCache;
-use spin::Mutex;
-use sworndisk_v2::{BlockId, BlockSet, Buf, BufMut, BufRef, Errno as SwornErrno, Error as SwornError};
 use core::num::NonZeroUsize;
-use std::fmt;
-use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE};
-use std::vec::Vec;
+use ext2_rs::{Bid, BlockDevice, FsError as Ext2Error};
+use lru::LruCache;
 use sgx_tcrypto::{rsgx_rijndael128GCM_decrypt, rsgx_rijndael128GCM_encrypt};
 use sgx_types::sgx_status_t;
-use ext2_rs::{Bid, BlockDevice, FsError as Ext2Error};
+use spin::Mutex;
+use std::fmt;
+use std::vec::Vec;
+use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE};
+use sworndisk_v2::{
+    BlockId, BlockSet, Buf, BufMut, BufRef, Errno as SwornErrno, Error as SwornError,
+};
 
 pub struct CryptDisk<D: BlockSet> {
     disk: D,
@@ -47,15 +49,20 @@ impl<'a> BufMutVec<'a> {
     }
 }
 
-
 impl<D: BlockSet> CryptDisk<D> {
-    pub fn create(disk: D,cache_size: usize) -> Self {
-        warn!("CryptDisk::create");
-        if cache_size > 0 {
+    pub fn create(disk: D, cache_size: usize) -> Self {
+        if cache_size > 0 && cache_size != usize::MAX {
+            println!("CryptDisk::create with cache_size={}", cache_size);
             let cache_size = cache_size / BLOCK_SIZE;
-            Self { disk, cache: Some(Mutex::new(LruCache::new(NonZeroUsize::new(cache_size).unwrap())))}
+            Self {
+                disk,
+                cache: Some(Mutex::new(LruCache::new(
+                    NonZeroUsize::new(cache_size).unwrap(),
+                ))),
+            }
         } else {
-            Self { disk, cache: None}
+            println!("CryptDisk::create with cache_size=0");
+            Self { disk, cache: None }
         }
     }
 
@@ -64,7 +71,7 @@ impl<D: BlockSet> CryptDisk<D> {
         if let Some(cache) = &self.cache {
             if let Some(buf) = cache.lock().get(&bid) {
                 block.as_mut_slice().copy_from_slice(buf.as_slice());
-                return Ok(())
+                return Ok(());
             }
         }
         // Cache miss: read from disk and decrypt
@@ -84,7 +91,11 @@ impl<D: BlockSet> CryptDisk<D> {
         Ok(())
     }
 
-    pub fn read_multi_blocks<'a>(&self, bid: Bid, blocks: &'a mut [BufMut<'a>]) -> Result<(),Ext2Error> {
+    pub fn read_multi_blocks<'a>(
+        &self,
+        bid: Bid,
+        blocks: &'a mut [BufMut<'a>],
+    ) -> Result<(), Ext2Error> {
         let mut buf_vec = BufMutVec::from_bufs(blocks);
         let n_blocks = buf_vec.nblocks();
 
@@ -126,7 +137,7 @@ impl<D: BlockSet> CryptDisk<D> {
         Ok(())
     }
 
-    pub fn write_multi_blocks(&self, bid: Bid, blocks: &[&[u8]]) -> Result<(),Ext2Error> {
+    pub fn write_multi_blocks(&self, bid: Bid, blocks: &[&[u8]]) -> Result<(), Ext2Error> {
         let n_blocks = blocks.len();
 
         let mut buf = Buf::alloc(n_blocks)?;
@@ -143,7 +154,6 @@ impl<D: BlockSet> CryptDisk<D> {
         self.disk.write(bid as _, buf.as_ref())?;
         Ok(())
     }
-
 }
 
 impl<D: BlockSet> BlockDevice for CryptDisk<D> {
@@ -153,21 +163,26 @@ impl<D: BlockSet> BlockDevice for CryptDisk<D> {
 
     fn read_blocks(&self, bid: Bid, blocks: &mut [&mut [u8]]) -> Result<(), Ext2Error> {
         if blocks.len() == 1 {
-            self.read_block(bid, BufMut::try_from(blocks.first_mut().unwrap().as_mut()).unwrap())?;
+            self.read_block(
+                bid,
+                BufMut::try_from(blocks.first_mut().unwrap().as_mut()).unwrap(),
+            )?;
             return Ok(());
         }
         let mut bufs = blocks
-        .iter_mut()
-        .map(|block| BufMut::try_from(block.as_mut()).unwrap())
-        .collect::<Vec<_>>();
+            .iter_mut()
+            .map(|block| BufMut::try_from(block.as_mut()).unwrap())
+            .collect::<Vec<_>>();
         self.read_multi_blocks(bid as _, &mut bufs)?;
         Ok(())
-
     }
 
     fn write_blocks(&self, bid: Bid, blocks: &[&[u8]]) -> Result<(), Ext2Error> {
         if blocks.len() == 1 {
-            self.write_block(bid, BufRef::try_from(blocks.first().unwrap().as_ref()).unwrap())?;
+            self.write_block(
+                bid,
+                BufRef::try_from(blocks.first().unwrap().as_ref()).unwrap(),
+            )?;
             return Ok(());
         }
         self.write_multi_blocks(bid, blocks)?;
@@ -192,13 +207,11 @@ fn dummy_encrypt() {
         let pb = &plaintext[..BLOCK_SIZE];
         let cb = &mut ciphertext[..BLOCK_SIZE];
 
-
-                let mut gmac = [0; 16];
-                let aes_key: [u8; 16] = [1; 16];
-                let nonce: [u8; 12] = [2; 12];
-                let aad: [u8; 0] = [0; 0];
-                rsgx_rijndael128GCM_encrypt(&aes_key, pb, &nonce, &aad, cb, &mut gmac).unwrap();
-
+        let mut gmac = [0; 16];
+        let aes_key: [u8; 16] = [1; 16];
+        let nonce: [u8; 12] = [2; 12];
+        let aad: [u8; 0] = [0; 0];
+        rsgx_rijndael128GCM_encrypt(&aes_key, pb, &nonce, &aad, cb, &mut gmac).unwrap();
 
         remain -= BLOCK_SIZE;
     }
@@ -216,18 +229,18 @@ fn dummy_decrypt() {
         let cb = &ciphertext[..BLOCK_SIZE];
         let pb = &mut plaintext[..BLOCK_SIZE];
 
-                let gmac = [0; 16];
-                let aes_key: [u8; 16] = [1; 16];
-                let nonce: [u8; 12] = [2; 12];
-                let aad: [u8; 0] = [0; 0];
-                let sgx_res = rsgx_rijndael128GCM_decrypt(&aes_key, cb, &nonce, &aad, &gmac, pb);
-                match sgx_res {
-                    Ok(()) => (),
-                    // MAC mismatch is expected as our naive implementation does not persist
-                    // the correct MACs.
-                    Err(sgx_status_t::SGX_ERROR_MAC_MISMATCH) => (),
-                    _ => panic!("this should not happen"),
-                }
+        let gmac = [0; 16];
+        let aes_key: [u8; 16] = [1; 16];
+        let nonce: [u8; 12] = [2; 12];
+        let aad: [u8; 0] = [0; 0];
+        let sgx_res = rsgx_rijndael128GCM_decrypt(&aes_key, cb, &nonce, &aad, &gmac, pb);
+        match sgx_res {
+            Ok(()) => (),
+            // MAC mismatch is expected as our naive implementation does not persist
+            // the correct MACs.
+            Err(sgx_status_t::SGX_ERROR_MAC_MISMATCH) => (),
+            _ => panic!("this should not happen"),
+        }
 
         remain -= BLOCK_SIZE;
     }

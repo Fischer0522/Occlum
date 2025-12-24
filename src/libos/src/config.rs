@@ -195,6 +195,8 @@ pub struct ConfigMountOptions {
     pub disk_name: Option<String>,
     pub stat_waf: Option<bool>,
     pub stat_cost: Option<bool>,
+    pub two_level_caching: Option<bool>,
+    pub delayed_reclamation: Option<bool>,
     pub index: u32,
 }
 
@@ -377,6 +379,8 @@ impl ConfigMountOptions {
         let disk_name = input.disk_name.clone();
         let stat_waf = input.stat_waf;
         let stat_cost = input.stat_cost;
+        let two_level_caching = input.two_level_caching;
+        let delayed_reclamation = input.delayed_reclamation;
         Ok(ConfigMountOptions {
             mac,
             layers,
@@ -386,6 +390,8 @@ impl ConfigMountOptions {
             disk_name,
             stat_waf,
             stat_cost,
+            two_level_caching,
+            delayed_reclamation,
             index: input.index,
         })
     }
@@ -543,6 +549,10 @@ struct InputConfigMountOptions {
     pub stat_waf: Option<bool>,
     #[serde(default)]
     pub stat_cost: Option<bool>,
+    #[serde(default)]
+    pub two_level_caching: Option<bool>,
+    #[serde(default)]
+    pub delayed_reclamation: Option<bool>,
     #[serde(default)]
     pub index: u32,
 }

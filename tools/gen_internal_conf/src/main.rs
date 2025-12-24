@@ -851,6 +851,10 @@ struct OcclumMountOptions {
     pub stat_waf: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stat_cost: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_level_caching: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delayed_reclamation: Option<bool>,
 }
 
 

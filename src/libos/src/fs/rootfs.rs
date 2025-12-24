@@ -350,9 +350,11 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
     let cache_size = mc.options.cache_size;
     let stat_waf = mc.options.stat_waf;
     let stat_cost = mc.options.stat_cost;
+    let two_level_caching = mc.options.two_level_caching;
+    let delayed_reclamation = mc.options.delayed_reclamation;
     match disk_name {
         DEV_SWORNDISK => {
-            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path, cache_size, stat_waf, stat_cost)?;
+            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path, cache_size, stat_waf, stat_cost, two_level_caching, delayed_reclamation)?;
         },
         DEV_CRYPTDISK => {
             CryptDiskMeta::setup(disk_size.unwrap(), source_path, cache_size)?;
