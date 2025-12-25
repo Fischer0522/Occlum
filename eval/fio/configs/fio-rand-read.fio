@@ -13,5 +13,5 @@ time_based=1
 runtime=20
 
 [file1]
-size=35G
+size=4G
 iodepth=16

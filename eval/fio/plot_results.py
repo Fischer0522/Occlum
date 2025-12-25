@@ -3,10 +3,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
-
 import matplotlib.pyplot as plt
 import numpy as np
-
 
 def load_results(path: Path):
     """Load results from benchmark JSON file."""
@@ -14,10 +12,7 @@ def load_results(path: Path):
         raise FileNotFoundError(f"Result file not found: {path}")
     with path.open("r", encoding="utf-8") as f:
         data = json.load(f)
-    if not isinstance(data, list):
-        raise ValueError("Expected a list of result entries")
-
-    # Map disk types: PfsDisk/sefs -> PfsDisk, sworndisk -> StrataDisk, cryptdisk -> CryptDisk
+    
     disk_type_map = {
         "sefs": "PfsDisk",
         "PfsDisk": "PfsDisk",
@@ -25,144 +20,115 @@ def load_results(path: Path):
         "cryptdisk": "CryptDisk"
     }
 
-    # Test names mapping
     test_map = {
         "seq_write_256k": ("Seq.", "write"),
-        "rand_write_4k": ("Rnd. 4KB", "write"),
-        "rand_write_32k": ("Rnd. 32KB", "write"),
-        "rand_write_256k": ("Rnd. 256KB", "write"),
+        "rand_write_4k": ("Rnd.\n4KB", "write"),
+        "rand_write_32k": ("Rnd.\n32KB", "write"),
+        "rand_write_256k": ("Rnd.\n256KB", "write"),
         "seq_read_256k": ("Seq.", "read"),
-        "rand_read_4k": ("Rnd. 4KB", "read"),
-        "rand_read_32k": ("Rnd. 32KB", "read"),
-        "rand_read_256k": ("Rnd. 256KB", "read"),
+        "rand_read_4k": ("Rnd.\n4KB", "read"),
+        "rand_read_32k": ("Rnd.\n32KB", "read"),
+        "rand_read_256k": ("Rnd.\n256KB", "read"),
     }
 
-    # Group results by test type and name
     results = {}
-
     for entry in data:
         disk_type = entry.get("disk_type", "")
-        if disk_type not in disk_type_map:
-            continue
-
+        if disk_type not in disk_type_map: continue
         mapped_disk = disk_type_map[disk_type]
 
         for test_key, (test_name, test_type) in test_map.items():
-            if test_key not in entry:
-                continue
-
+            if test_key not in entry: continue
             value = float(entry[test_key])
             key = (test_type, test_name)
-
-            if key not in results:
-                results[key] = {}
+            if key not in results: results[key] = {}
             results[key][mapped_disk] = value
 
-    if not results:
-        raise ValueError("No valid result entries found in the file")
+    return results
 
-    return results, "MiB/s"
+def plot_disk_comparison(ax, results, disk_types, colors, hatches, title):
+    """Plot comparison with exact visual style from the reference image."""
+    test_order = ["Seq.", "Rnd.\n4KB", "Rnd.\n32KB", "Rnd.\n256KB"]
+    test_names = [t for t in test_order if any(k[1] == t for k in results.keys())]
 
-
-def plot_grouped_bars(results, unit, out_path: Path):
-    """Plot grouped bar chart for multiple disk types."""
-    # Separate write and read results
-    write_results = {k: v for k, v in results.items() if k[0] == "write"}
-    read_results = {k: v for k, v in results.items() if k[0] == "read"}
-
-    # Create figure with two subplots
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
-
-    # Disk types and colors
-    disk_types = ["CryptDisk", "PfsDisk", "StrataDisk"]
-    colors = ["#FF6B6B", "#95E1D3", "#4A90E2"]  # Red, Green, Blue
-
-    # Plot write results
-    if write_results:
-        plot_disk_comparison(ax1, write_results, disk_types, colors, unit, "(a) Writes in SGX")
-
-    # Plot read results
-    if read_results:
-        plot_disk_comparison(ax2, read_results, disk_types, colors, unit, "(b) Reads in SGX")
-
-    plt.tight_layout()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    plt.savefig(out_path, dpi=150, bbox_inches='tight')
-    plt.close()
-
-
-def plot_disk_comparison(ax, results, disk_types, colors, unit, title):
-    """Plot comparison of disk types for a set of tests."""
-    # Extract test names in specific order: Seq, Rnd 4KB, Rnd 32KB, Rnd 256KB
-    test_order = ["Seq.", "Rnd. 4KB", "Rnd. 32KB", "Rnd. 256KB"]
-    test_names = [t for t in test_order if t in set(k[1] for k in results.keys())]
-
-    # Prepare data for each disk type
-    data_by_disk = {disk: [] for disk in disk_types}
-    for test_name in test_names:
-        for disk in disk_types:
-            # Find matching key
-            matching_key = None
-            for k in results.keys():
-                if k[1] == test_name:
-                    matching_key = k
-                    break
-            if matching_key and disk in results[matching_key]:
-                data_by_disk[disk].append(results[matching_key][disk])
-            else:
-                data_by_disk[disk].append(0)
-
-    # Create grouped bars
     x = np.arange(len(test_names))
     width = 0.25
 
-    for i, (disk, color) in enumerate(zip(disk_types, colors)):
-        offset = (i - 1) * width
-        bars = ax.bar(x + offset, data_by_disk[disk], width, label=disk, color=color, hatch=['///', 'xxx', '...'][i])
+    # Plot each disk type
+    for i, (disk, color, hatch) in enumerate(zip(disk_types, colors, hatches)):
+        vals = []
+        for name in test_names:
+            # Find the specific test value
+            val = 0
+            for k, v in results.items():
+                if k[1] == name:
+                    val = v.get(disk, 0)
+                    break
+            vals.append(val)
+        
+        offset = (i - 1) * (width + 0.02)
+        # Using white facecolor and colored edges/hatches to match the image style
+        ax.bar(x + offset, vals, width, label=disk, 
+               color='white', edgecolor=color, hatch=hatch, linewidth=1)
 
-        # Add value labels on bars
-        for bar in bars:
-            height = bar.get_height()
-            if height > 0:
-                ax.text(bar.get_x() + bar.get_width()/2., height,
-                       f'{height:.0f}',
-                       ha='center', va='bottom', fontsize=8)
-
-    ax.set_ylabel(f'Throughput ({unit})')
-    ax.set_title(title, fontsize=12, fontweight='bold')
+    # Styling
+    ax.set_ylabel('Throughput (MB/s)', fontsize=16)
     ax.set_xticks(x)
-    ax.set_xticklabels(test_names)
-    ax.legend(loc='upper right', fontsize=10)
-    ax.set_ylim(0, max(max(v) for v in data_by_disk.values()) * 1.15)
-    ax.grid(axis='y', alpha=0.3, linestyle='--')
+    ax.set_xticklabels(test_names, fontsize=15)
+    ax.tick_params(axis='y', labelsize=14)
+    
+    # Y-axis limit and grid
+    ax.set_ylim(0, 1000)
+    ax.set_yticks([0, 200, 400, 600, 800, 1000])
+    ax.yaxis.grid(True, linestyle='-', alpha=0.3)
+    ax.set_axisbelow(True)
 
+    # Remove top and right spines
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+
+    # Title at the bottom
+    ax.text(0.5, -0.25, title, transform=ax.transAxes, 
+            fontsize=18, fontweight='bold', ha='center')
+
+    # Legend at the top
+    ax.legend(loc='upper center', bbox_to_anchor=(0.5, 1.0),
+              ncol=3, frameon=False, fontsize=13, handletextpad=0.3, columnspacing=0.8)
+
+def plot_grouped_bars(results, out_path: Path):
+    # Separate write and read
+    write_res = {k: v for k, v in results.items() if k[0] == "write"}
+    read_res = {k: v for k, v in results.items() if k[0] == "read"}
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+    # Match colors and hatches from image:
+    # CryptDisk: Red/Vertical, PfsDisk: Green/Horizontal, StrataDisk: Blue/Diagonal
+    disk_types = ["CryptDisk", "PfsDisk", "StrataDisk"]
+    colors = ["#e74c3c", "#8eb060", "#4a90e2"] 
+    hatches = ["||||", "----", "////"]
+
+    plot_disk_comparison(ax1, write_res, disk_types, colors, hatches, "(a) Writes in SGX")
+    plot_disk_comparison(ax2, read_res, disk_types, colors, hatches, "(b) Reads in SGX")
+
+    plt.tight_layout()
+    plt.subplots_adjust(bottom=0.22) # Make room for bottom titles
+    
+    plt.savefig(out_path, dpi=300, bbox_inches='tight')
+    print(f"Chart successfully saved to {out_path}")
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Plot fio benchmark results comparing multiple disk types."
-    )
-    parser.add_argument(
-        "--input",
-        default="benchmark_results/reproduce_result.json",
-        type=Path,
-        help="Path to the JSON result file (default: benchmark_results/reproduce_result.json)",
-    )
-    parser.add_argument(
-        "--output",
-        default="result.png",
-        type=Path,
-        help="Where to save the plotted figure (default: result.png)",
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", default="benchmark_results/reproduce_result.json", type=Path)
+    parser.add_argument("--output", default="result.png", type=Path)
     args = parser.parse_args()
 
     try:
-        results, unit = load_results(args.input)
-        plot_grouped_bars(results, unit, args.output)
-        print(f"Chart saved to {args.output}")
+        results = load_results(args.input)
+        plot_grouped_bars(results, args.output)
     except Exception as e:
         sys.stderr.write(f"Error: {e}\n")
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

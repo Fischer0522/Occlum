@@ -3,7 +3,7 @@
 
 [global]
 ioengine=sync
-size=2G
+size=20G
 thread=1
 numjobs=1
 direct=1

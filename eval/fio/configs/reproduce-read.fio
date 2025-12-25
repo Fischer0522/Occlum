@@ -4,11 +4,13 @@
 
 [global]
 ioengine=sync
-size=2G
+size=20G
 thread=1
 numjobs=1
 direct=1
 fsync_on_close=1
+time_based=1
+runtime=20
 
 # Layout: create file for read tests (not time-based, write entire file)
 [layout]
@@ -26,8 +28,7 @@ wait_for_previous
 group_reporting
 rw=read
 bs=256k
-time_based=1
-runtime=10
+
 
 # Random Read Tests
 [rand-read-4k]
@@ -36,8 +37,6 @@ wait_for_previous
 group_reporting
 rw=randread
 bs=4k
-time_based=1
-runtime=10
 
 [rand-read-32k]
 stonewall
@@ -45,8 +44,7 @@ wait_for_previous
 group_reporting
 rw=randread
 bs=32k
-time_based=1
-runtime=10
+
 
 [rand-read-256k]
 stonewall
@@ -54,6 +52,4 @@ wait_for_previous
 group_reporting
 rw=randread
 bs=256k
-time_based=1
-runtime=10
 
