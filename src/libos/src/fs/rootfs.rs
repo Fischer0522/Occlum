@@ -3,7 +3,7 @@ use super::hostfs::HostFS;
 use super::procfs::ProcFS;
 use super::sefs::{SgxStorage, SgxUuidProvider};
 use super::*;
-use crate::blk::{DevDisk, SwornDiskMeta, DEV_SWORNDISK, CryptDiskMeta, DEV_CRYPTDISK};
+use crate::blk::{CryptDiskMeta, DevDisk, SwornDiskMeta, DEV_CRYPTDISK, DEV_SWORNDISK};
 use crate::config::{ConfigApp, ConfigMountFsType};
 use crate::ctor::dtor;
 use crate::fs::dev_fs::DevDiskOption;
@@ -108,11 +108,12 @@ pub fn mount_nonroot_fs_according_to(
     user_key: &Option<sgx_key_128bit_t>,
     follow_symlink: bool,
 ) -> Result<()> {
-    let mc_ext2_configs:Vec<_> = mount_configs
+    let mc_ext2_configs: Vec<_> = mount_configs
         .iter()
-        .filter(|mc| mc.type_ == ConfigMountFsType::TYPE_EXT2).collect();
+        .filter(|mc| mc.type_ == ConfigMountFsType::TYPE_EXT2)
+        .collect();
 
-    for  &mc in mc_ext2_configs.iter() {
+    for &mc in mc_ext2_configs.iter() {
         setup_disk_meta_for_ext2(mc, user_key)?;
     }
 
@@ -154,16 +155,19 @@ pub fn mount_nonroot_fs_according_to(
                 mount_fs_at(ramfs, root, &mc.target, follow_symlink)?;
             }
             TYPE_DEVFS => {
-                let disk_options: Vec<_> = mc_ext2_configs.iter().filter_map(|mc| {
-                    let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
-                    // Convert to &'static str for DevDiskOption
-                    let static_name: &'static str = match disk_name {
-                        DEV_SWORNDISK => DEV_SWORNDISK,
-                        DEV_CRYPTDISK => DEV_CRYPTDISK,
-                        _ => return None,
-                    };
-                    Some(DevDiskOption::new(static_name))
-                }).collect();
+                let disk_options: Vec<_> = mc_ext2_configs
+                    .iter()
+                    .filter_map(|mc| {
+                        let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
+                        // Convert to &'static str for DevDiskOption
+                        let static_name: &'static str = match disk_name {
+                            DEV_SWORNDISK => DEV_SWORNDISK,
+                            DEV_CRYPTDISK => DEV_CRYPTDISK,
+                            _ => return None,
+                        };
+                        Some(DevDiskOption::new(static_name))
+                    })
+                    .collect();
                 let devfs = dev_fs::init_devfs(&disk_options)?;
                 mount_fs_at(devfs, root, &mc.target, follow_symlink)?;
             }
@@ -303,7 +307,6 @@ fn open_or_create_sefs_according_to(
 }
 
 fn open_ext2(mc: &ConfigMount) -> Result<Arc<Ext2>> {
-    
     // debug_assert!(SwornDiskMeta::is_setup());
     let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
 
@@ -342,8 +345,7 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
         return_errno!(EINVAL, "Disk size is expected for Ext2");
     }
     let source_path = mc.source.as_ref();
-    if mc.options.disk_name.is_none() 
-    {   
+    if mc.options.disk_name.is_none() {
         return_errno!(EINVAL, "Disk name is expected for Ext2");
     }
     let disk_name = mc.options.disk_name.as_deref().unwrap_or(DEV_SWORNDISK);
@@ -354,11 +356,20 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
     let delayed_reclamation = mc.options.delayed_reclamation;
     match disk_name {
         DEV_SWORNDISK => {
-            SwornDiskMeta::setup(disk_size.unwrap(), user_key, source_path, cache_size, stat_waf, stat_cost, two_level_caching, delayed_reclamation)?;
-        },
+            SwornDiskMeta::setup(
+                disk_size.unwrap(),
+                user_key,
+                source_path,
+                cache_size,
+                stat_waf,
+                stat_cost,
+                two_level_caching,
+                delayed_reclamation,
+            )?;
+        }
         DEV_CRYPTDISK => {
             CryptDiskMeta::setup(disk_size.unwrap(), source_path, cache_size)?;
-        },
+        }
         _ => {
             return_errno!(EINVAL, "Unsupported disk type for Ext2");
         }

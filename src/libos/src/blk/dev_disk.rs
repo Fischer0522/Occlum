@@ -2,20 +2,21 @@
 use super::{BlockDevice, BlockDeviceExt, RawDisk, GB};
 use crate::blk::crypt_disk::CryptDisk;
 use crate::ctor::dtor;
+pub use crate::error::Result;
 use crate::fs::*;
 use crate::prelude::*;
 use crate::util::sgx::get_autokey;
-pub use crate::error::Result;
 use core::any::Any;
 use rcore_fs::vfs::{self, FileType, INode, Metadata, Timespec};
 use std::path::PathBuf;
-use sworndisk_v2::{AeadKey, SwornDisk, BLOCK_SIZE, WAF_STATS, CONFIG, print_all_cost_stats, print_cost_stats_json};
+use sworndisk_v2::{
+    print_all_cost_stats, print_cost_stats_json, AeadKey, SwornDisk, BLOCK_SIZE, CONFIG, WAF_STATS,
+};
 
 lazy_static! {
     pub static ref SWORNDISK: RwLock<Option<Arc<SwornDisk<RawDisk>>>> = { RwLock::new(None) };
     pub static ref SWORNDISK_METADATA: RwLock<SwornDiskMeta> =
         { RwLock::new(SwornDiskMeta::default()) };
-
     pub static ref CRYPTDISK: RwLock<Option<Arc<CryptDisk<RawDisk>>>> = { RwLock::new(None) };
     pub static ref CRYPTDISK_METADATA: RwLock<CryptDiskMeta> =
         { RwLock::new(CryptDiskMeta::default()) };
@@ -73,20 +74,24 @@ impl DevDisk {
                         delayed_reclamation: metadata.delayed_reclamation,
                         stat_waf: metadata.stat_waf,
                         stat_cost: metadata.stat_cost,
+                        enable_gc: false,
+                        victim_policy: None,
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
                     let root_key = metadata.root_key;
 
                     let sworndisk = Arc::new(
-                        SwornDisk::open(raw_disk.clone(), root_key, None,Some(config)).unwrap_or_else(|_e| {
-                            SwornDisk::create(raw_disk, root_key, None,Some(config)).unwrap()
-                        }),
+                        SwornDisk::open(raw_disk.clone(), root_key, None, Some(config.clone()))
+                            .unwrap_or_else(|_e| {
+                                println!("Creating new SwornDisk");
+                                SwornDisk::create(raw_disk, root_key, None, Some(config)).unwrap()
+                            }),
                     );
                     sworndisk_opt.insert(sworndisk.clone());
                     sworndisk
                 }
-            },
+            }
             DEV_CRYPTDISK => {
                 let mut cryptdisk_opt = CRYPTDISK.write().unwrap();
                 if let Some(cryptdisk) = cryptdisk_opt.as_ref() {
@@ -108,7 +113,7 @@ impl DevDisk {
                     cryptdisk_opt.insert(cryptdisk.clone());
                     cryptdisk
                 }
-            },
+            }
             _ => return_errno!(EINVAL, "Unrecognized block device"),
         };
         Ok(Self { disk })
@@ -192,7 +197,6 @@ fn rw_args_block_aligned(offset: usize, buf_len: usize) -> bool {
     }
 }
 
-
 /// Metadata for SwornDisk.
 #[derive(Debug)]
 pub struct SwornDiskMeta {
@@ -223,7 +227,6 @@ impl Default for SwornDiskMeta {
     }
 }
 
-
 impl SwornDiskMeta {
     pub fn setup(
         disk_size: u64,
@@ -250,7 +253,8 @@ impl SwornDiskMeta {
         metadata.stat_waf = stat_waf.unwrap_or(default_config.stat_waf);
         metadata.stat_cost = stat_cost.unwrap_or(default_config.stat_cost);
         metadata.two_level_caching = two_level_caching.unwrap_or(default_config.two_level_caching);
-        metadata.delayed_reclamation = delayed_reclamation.unwrap_or(default_config.delayed_reclamation);
+        metadata.delayed_reclamation =
+            delayed_reclamation.unwrap_or(default_config.delayed_reclamation);
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }
@@ -268,7 +272,6 @@ impl SwornDiskMeta {
         SWORNDISK_METADATA.read().unwrap().is_setup
     }
 }
-
 
 #[derive(Debug)]
 pub struct CryptDiskMeta {
@@ -298,7 +301,6 @@ impl CryptDiskMeta {
         println!("CryptDisk::setup");
         let mut metadata = CRYPTDISK_METADATA.write().unwrap();
         if metadata.is_setup {
-
             return_errno!(EEXIST, "CryptDisk already set up");
         };
         if disk_size < (5 * GB) as _ {
@@ -310,7 +312,7 @@ impl CryptDiskMeta {
             metadata.image_dir = source_path.clone();
         }
         metadata.is_setup = true;
-        Ok(()) 
+        Ok(())
     }
 
     pub fn is_setup() -> bool {

@@ -81,10 +81,18 @@ impl<D: BlockSet> CryptDisk<D> {
     }
 
     pub fn write_block(&self, bid: Bid, block: BufRef) -> Result<(), Ext2Error> {
+        // Cache each block individually
         if let Some(cache) = &self.cache {
-            let mut buf = Buf::alloc(block.nblocks())?;
-            buf.as_mut_slice().copy_from_slice(block.as_slice());
-            cache.lock().put(bid, buf);
+            let nblocks = block.nblocks();
+            let mut cache_guard = cache.lock();
+            for i in 0..nblocks {
+                let mut buf = Buf::alloc(1)?;
+                let start = i * BLOCK_SIZE;
+                let end = start + BLOCK_SIZE;
+                buf.as_mut_slice()
+                    .copy_from_slice(&block.as_slice()[start..end]);
+                cache_guard.put(bid + i as Bid, buf);
+            }
         }
         dummy_encrypt();
         self.disk.write(bid as _, block)?;
@@ -142,8 +150,8 @@ impl<D: BlockSet> CryptDisk<D> {
 
         let mut buf = Buf::alloc(n_blocks)?;
         for (i, block) in blocks.iter().enumerate() {
-            let plain_buf = &mut buf.as_mut_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE];
             dummy_encrypt();
+            let plain_buf = &mut buf.as_mut_slice()[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE];
             if let Some(cache) = &self.cache {
                 let mut buf = Buf::alloc(1)?;
                 buf.as_mut_slice().copy_from_slice(block);
