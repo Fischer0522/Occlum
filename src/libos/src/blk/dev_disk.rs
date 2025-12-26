@@ -67,15 +67,25 @@ impl DevDisk {
                         path.push("sworndisk.image");
                         path
                     };
-                    println!("cache size is {}", metadata.cache_size);
+                    println!(
+                        "SwornDisk config: cache_size={}, two_level_caching={}, delayed_reclamation={}, stat_waf={}, stat_cost={}, enable_gc={}, sync_atomicity={}",
+                        metadata.cache_size,
+                        metadata.two_level_caching,
+                        metadata.delayed_reclamation,
+                        metadata.stat_waf,
+                        metadata.stat_cost,
+                        metadata.enable_gc,
+                        metadata.sync_atomicity,
+                    );
                     let config = sworndisk_v2::Config {
                         cache_size: metadata.cache_size,
                         two_level_caching: metadata.two_level_caching,
                         delayed_reclamation: metadata.delayed_reclamation,
                         stat_waf: metadata.stat_waf,
                         stat_cost: metadata.stat_cost,
-                        enable_gc: false,
+                        enable_gc: metadata.enable_gc,
                         victim_policy: None,
+                        sync_atomicity: metadata.sync_atomicity,
                     };
                     let raw_disk =
                         RawDisk::open_or_create(total_blocks, image_path.to_str().unwrap())?;
@@ -206,6 +216,8 @@ pub struct SwornDiskMeta {
     stat_cost: bool,
     two_level_caching: bool,
     delayed_reclamation: bool,
+    enable_gc: bool,
+    sync_atomicity: bool,
     root_key: AeadKey,
     image_dir: PathBuf,
     is_setup: bool,
@@ -220,6 +232,8 @@ impl Default for SwornDiskMeta {
             stat_cost: false,
             two_level_caching: false,
             delayed_reclamation: false,
+            enable_gc: false,
+            sync_atomicity: true,
             root_key: AeadKey::default(),
             image_dir: PathBuf::from("run"),
             is_setup: false,
@@ -237,6 +251,8 @@ impl SwornDiskMeta {
         stat_cost: Option<bool>,
         two_level_caching: Option<bool>,
         delayed_reclamation: Option<bool>,
+        enable_gc: Option<bool>,
+        sync_atomicity: Option<bool>,
     ) -> Result<()> {
         println!("SwornDisk::setup");
         let mut metadata = SWORNDISK_METADATA.write().unwrap();
@@ -255,6 +271,8 @@ impl SwornDiskMeta {
         metadata.two_level_caching = two_level_caching.unwrap_or(default_config.two_level_caching);
         metadata.delayed_reclamation =
             delayed_reclamation.unwrap_or(default_config.delayed_reclamation);
+        metadata.enable_gc = enable_gc.unwrap_or(default_config.enable_gc);
+        metadata.sync_atomicity = sync_atomicity.unwrap_or(default_config.sync_atomicity);
         if let Some(source_path) = source_path {
             metadata.image_dir = source_path.clone();
         }

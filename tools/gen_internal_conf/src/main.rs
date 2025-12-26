@@ -855,9 +855,11 @@ struct OcclumMountOptions {
     pub two_level_caching: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delayed_reclamation: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_gc: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_atomicity: Option<bool>,
 }
-
-
 
 #[inline]
 fn is_false(v: &bool) -> bool {

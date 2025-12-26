@@ -354,6 +354,8 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
     let stat_cost = mc.options.stat_cost;
     let two_level_caching = mc.options.two_level_caching;
     let delayed_reclamation = mc.options.delayed_reclamation;
+    let enable_gc = mc.options.enable_gc;
+    let sync_atomicity = mc.options.sync_atomicity;
     match disk_name {
         DEV_SWORNDISK => {
             SwornDiskMeta::setup(
@@ -365,6 +367,8 @@ fn setup_disk_meta_for_ext2(mc: &ConfigMount, user_key: &Option<sgx_key_128bit_t
                 stat_cost,
                 two_level_caching,
                 delayed_reclamation,
+                enable_gc,
+                sync_atomicity,
             )?;
         }
         DEV_CRYPTDISK => {

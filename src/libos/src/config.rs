@@ -197,6 +197,8 @@ pub struct ConfigMountOptions {
     pub stat_cost: Option<bool>,
     pub two_level_caching: Option<bool>,
     pub delayed_reclamation: Option<bool>,
+    pub enable_gc: Option<bool>,
+    pub sync_atomicity: Option<bool>,
     pub index: u32,
 }
 
@@ -381,6 +383,8 @@ impl ConfigMountOptions {
         let stat_cost = input.stat_cost;
         let two_level_caching = input.two_level_caching;
         let delayed_reclamation = input.delayed_reclamation;
+        let enable_gc = input.enable_gc;
+        let sync_atomicity = input.sync_atomicity;
         Ok(ConfigMountOptions {
             mac,
             layers,
@@ -392,6 +396,8 @@ impl ConfigMountOptions {
             stat_cost,
             two_level_caching,
             delayed_reclamation,
+            enable_gc,
+            sync_atomicity,
             index: input.index,
         })
     }
@@ -553,6 +559,10 @@ struct InputConfigMountOptions {
     pub two_level_caching: Option<bool>,
     #[serde(default)]
     pub delayed_reclamation: Option<bool>,
+    #[serde(default)]
+    pub enable_gc: Option<bool>,
+    #[serde(default)]
+    pub sync_atomicity: Option<bool>,
     #[serde(default)]
     pub index: u32,
 }
