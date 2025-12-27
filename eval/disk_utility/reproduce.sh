@@ -75,6 +75,19 @@ run_fio() {
     cd ..
 }
 
+run_rand_write() {
+    local instance_name=$1
+    local filename=$2
+    local size=$3
+    local output_file=$4
+
+    echo -e "${GREEN}Running random write test (size=${size})...${NC}"
+
+    cd "${instance_name}"
+    occlum run /bin/fio "/configs/rand-write-4k.fio" --filename="${filename}" --size="${size}" 2>&1 | tee "${output_file}"
+    cd ..
+}
+
 calculate_size() {
     local fill_percent=$1
     local disk_size_bytes=$((DISK_SIZE_GB * 1024 * 1024 * 1024))
@@ -130,9 +143,9 @@ run_experiment_for_disk() {
         # Initialize instance for this test
         init_occlum_instance "$instance_name" "$disk_type"
 
-        # Random write test with pre-allocated file (fills disk via fio's layout)
+        # Random write to fill disk to target utilization
         local output="${OUTPUT_DIR}/${disk_type}_fill_${fill_percent}_rand.txt"
-        run_fio "$instance_name" "rand-write-4k.fio" "$filename" "$fill_size_bytes" "$output"
+        run_rand_write "$instance_name" "$filename" "$fill_size_bytes" "$output"
 
         local throughput=$(parse_bw "$output")
         local waf=$(parse_waf "$output")

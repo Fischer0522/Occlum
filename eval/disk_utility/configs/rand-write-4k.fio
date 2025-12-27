@@ -1,18 +1,15 @@
 ; rand-write-4k.fio
-; Random write test with pre-allocated file (for disk fill)
+; Random write test on block device
 ; Use --filename to specify target device (/dev/sworndisk or /dev/cryptdisk)
-; Use --size to control file size (disk fill level)
-; Uses time_based to limit actual write duration
+; Use --size to specify the range for random writes (should match disk fill level)
 
 [global]
 ioengine=sync
 thread=1
 numjobs=1
-direct=0
+direct=1
 fsync_on_close=1
 
 [rand-write-4k]
 rw=randwrite
 bs=4k
-time_based=1
-runtime=20

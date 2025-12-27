@@ -15,10 +15,19 @@ RESULT_JSON="${OUTPUT_DIR}/cache_size_result.json"
 CACHE_SIZES_MB=(1280 1536)
 
 # Disk types to test
-DISK_TYPES=("cryptdisk")
+DISK_TYPES=("sworndisk" "cryptdisk")
 
 # Current disk type (set by outer loop)
 DISK_TYPE=""
+
+# Write paths for each disk type (block device)
+declare -A WRITE_PATHS
+WRITE_PATHS["pfsdisk"]="/root/test"
+WRITE_PATHS["sworndisk"]="/dev/sworndisk"
+WRITE_PATHS["cryptdisk"]="/dev/cryptdisk"
+
+# Read path (ext2 filesystem)
+READ_PATH="/ext2/fio-test"
 
 check_fio() {
     if [ ! -e "${SCRIPT_DIR}/../fio/fio_src/fio" ]; then
@@ -120,12 +129,13 @@ main() {
     for DISK_TYPE in "${DISK_TYPES[@]}"; do
         echo -e "\n${BLUE}########## Testing Disk Type: ${DISK_TYPE} ##########${NC}\n"
 
-        # Set test path based on disk type
-        local test_path
+        # Set paths based on disk type
+        local write_path=${WRITE_PATHS[$DISK_TYPE]}
+        local read_path
         if [ "$DISK_TYPE" == "pfsdisk" ]; then
-            test_path="/root/test"
+            read_path="/root/test"
         else
-            test_path="/ext2/test"
+            read_path="$READ_PATH"
         fi
 
         for cache in "${CACHE_SIZES_MB[@]}"; do
@@ -137,7 +147,7 @@ main() {
                 # Write test
                 echo -e "${BLUE}--- Write Test ---${NC}"
                 local write_output="${OUTPUT_DIR}/${DISK_TYPE}_cache${cache}_randwrite.txt"
-                run_fio "occlum_instance" "rand-write-4k.fio" "$write_output" "$test_path"
+                run_fio "occlum_instance" "rand-write-4k.fio" "$write_output" "$write_path"
                 local write_bw
                 write_bw=$(parse_bw "$write_output" "write")
                 results+=("{\"disk_type\":\"${DISK_TYPE}\",\"cache_size_mb\":${cache},\"op\":\"write\",\"throughput_mib_s\":${write_bw}}")
@@ -145,7 +155,7 @@ main() {
                 # Read test (same instance, reuse file)
                 echo -e "${BLUE}--- Read Test ---${NC}"
                 local read_output="${OUTPUT_DIR}/${DISK_TYPE}_cache${cache}_randread.txt"
-                run_fio "occlum_instance" "rand-read-4k.fio" "$read_output" "$test_path"
+                run_fio "occlum_instance" "rand-read-4k.fio" "$read_output" "$read_path"
                 local read_bw
                 read_bw=$(parse_bw "$read_output" "read")
                 results+=("{\"disk_type\":\"${DISK_TYPE}\",\"cache_size_mb\":${cache},\"op\":\"read\",\"throughput_mib_s\":${read_bw}}")
@@ -154,12 +164,13 @@ main() {
                 rm -rf "occlum_instance"
             else
                 # sworndisk/cryptdisk: create separate instances for write and read
+                # Write uses block device, read uses ext2 filesystem
 
-                # 1. Random write test
+                # 1. Random write test (block device)
                 echo -e "${BLUE}========== ${DISK_TYPE} Write Test: cache=${cache}MB ==========${NC}"
                 init_occlum_instance "occlum_instance" "$cache"
                 local write_output="${OUTPUT_DIR}/${DISK_TYPE}_cache${cache}_randwrite.txt"
-                run_fio "occlum_instance" "rand-write-4k.fio" "$write_output" "$test_path"
+                run_fio "occlum_instance" "rand-write-4k.fio" "$write_output" "$write_path"
                 local write_bw
                 write_bw=$(parse_bw "$write_output" "write")
                 results+=("{\"disk_type\":\"${DISK_TYPE}\",\"cache_size_mb\":${cache},\"op\":\"write\",\"throughput_mib_s\":${write_bw}}")
@@ -167,11 +178,11 @@ main() {
                 echo -e "${BLUE}Cleaning up occlum_instance...${NC}"
                 rm -rf "occlum_instance"
 
-                # 2. Random read test (new instance)
+                # 2. Random read test (ext2 filesystem)
                 echo -e "${BLUE}========== ${DISK_TYPE} Read Test: cache=${cache}MB ==========${NC}"
                 init_occlum_instance "occlum_instance" "$cache"
                 local read_output="${OUTPUT_DIR}/${DISK_TYPE}_cache${cache}_randread.txt"
-                run_fio "occlum_instance" "rand-read-4k.fio" "$read_output" "$test_path"
+                run_fio "occlum_instance" "rand-read-4k.fio" "$read_output" "$read_path"
                 local read_bw
                 read_bw=$(parse_bw "$read_output" "read")
                 results+=("{\"disk_type\":\"${DISK_TYPE}\",\"cache_size_mb\":${cache},\"op\":\"read\",\"throughput_mib_s\":${read_bw}}")
