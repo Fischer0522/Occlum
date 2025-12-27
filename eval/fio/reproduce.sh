@@ -39,13 +39,16 @@ declare -A TEST_TYPES=(
 )
 
 # Disk types to test
-DISK_TYPES=("PfsDisk" "sworndisk" "cryptdisk")
+DISK_TYPES=("cryptdisk")
 
-# Test paths for each disk type (directly use block device)
-declare -A TEST_PATHS
-TEST_PATHS["PfsDisk"]="/root/fio-test"
-TEST_PATHS["sworndisk"]="/ext2/fio-test"
-TEST_PATHS["cryptdisk"]="/ext2/fio-test"
+# Write paths for each disk type (directly use block device)
+declare -A WRITE_PATHS
+WRITE_PATHS["PfsDisk"]="/root/fio-test"
+WRITE_PATHS["sworndisk"]="/dev/sworndisk"
+WRITE_PATHS["cryptdisk"]="/dev/cryptdisk"
+
+# Read path (use ext2 filesystem)
+READ_PATH="/ext2/fio-test"
 
 function check_fio() {
     if [ ! -e ${SCRIPT_DIR}/fio_src/fio ]; then
@@ -150,22 +153,24 @@ function main() {
     
     for disk_type in "${DISK_TYPES[@]}"; do
         echo -e "\n${YELLOW}========== Testing ${disk_type} ==========${NC}\n"
-        local test_path=${TEST_PATHS[$disk_type]}
+        local write_path=${WRITE_PATHS[$disk_type]}
         declare -A metrics=()
 
         # Write tests: each on a fresh Occlum instance to avoid log-structured residue
+        # Write tests use block device directly (/dev/xxxdisk)
         for section in "${WRITE_TESTS[@]}"; do
             init_occlum_instance "$disk_type"
             local output_file="${OUTPUT_DIR}/${disk_type}_${section}_output.txt"
-            run_fio_section "$disk_type" "$section" "$test_path" "$output_file"
+            run_fio_section "$disk_type" "$section" "$write_path" "$output_file"
             metrics[${TEST_KEYS[$section]}]=$(parse_single_result "$output_file" "${TEST_TYPES[$section]}")
         done
 
         # Read tests: one Occlum instance, run all read tests in sequence (reuse same file)
+        # Read tests use ext2 filesystem (/ext2/fio-test)
         # reproduce-read.fio contains: layout -> seq-read -> rand-read-4k -> rand-read-32k -> rand-read-256k
         init_occlum_instance "$disk_type"
         local read_output_file="${OUTPUT_DIR}/${disk_type}_read_output.txt"
-        run_fio_all_sections "$disk_type" "$test_path" "reproduce-read.fio" "$read_output_file"
+        run_fio_all_sections "$disk_type" "$READ_PATH" "reproduce-read.fio" "$read_output_file"
 
         # Parse results for each read test from combined output
         for section in "${READ_TESTS[@]}"; do
