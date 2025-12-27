@@ -48,19 +48,19 @@ run_fio() {
     cd ${SCRIPT_DIR}
 }
 
-# echo -e "${BLUE}========================================${NC}"
-# echo -e "${BLUE}  Cost Statistics Benchmark${NC}"
-# echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}  Cost Statistics Benchmark${NC}"
+echo -e "${BLUE}========================================${NC}"
 
-# # Sequential Write Test
-# echo -e "\n${YELLOW}[1/4] Sequential Write Test${NC}"
-# init_occlum_instance
-# run_fio "seq-write.fio" "${RESULTS_DIR}/seq-write.log"
+# Sequential Write Test
+echo -e "\n${YELLOW}[1/4] Sequential Write Test${NC}"
+init_occlum_instance
+run_fio "seq-write.fio" "${RESULTS_DIR}/seq-write.log"
 
-# # Random Write Test
-# echo -e "\n${YELLOW}[2/4] Random Write Test${NC}"
-# init_occlum_instance
-# run_fio "rand-write.fio" "${RESULTS_DIR}/rand-write.log"
+# Random Write Test
+echo -e "\n${YELLOW}[2/4] Random Write Test${NC}"
+init_occlum_instance
+run_fio "rand-write.fio" "${RESULTS_DIR}/rand-write.log"
 
 # Sequential Read Test (needs layout first)
 echo -e "\n${YELLOW}[3/4] Sequential Read Test${NC}"
