@@ -5,7 +5,7 @@ from pathlib import Path
 
 # 1. Configuration: File paths
 input_path = Path("/root/occlum/eval/cache_size/benchmark_results/cache_size_result.json")
-output_path = Path("cache_size_reproduce.png")
+output_path = Path("result.png")
 
 def load_data(path):
     with open(path, "r") as f:

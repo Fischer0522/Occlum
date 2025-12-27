@@ -5,7 +5,7 @@ from pathlib import Path
 
 # 1. Configuration: File paths
 input_path = Path("/root/occlum/eval/filebench/benchmark_results/filebench_results.json")
-output_path = Path("filebench_result.png")
+output_path = Path("result.png")
 
 def load_data(path):
     """Reads JSON and organizes data for plotting."""

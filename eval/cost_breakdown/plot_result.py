@@ -121,7 +121,7 @@ def main():
 
     plt.subplots_adjust(top=0.75, bottom=0.22, wspace=0.15)
     
-    output_path = 'cost_breakdown_refined.png'
+    output_path = 'result.png'
     plt.savefig(output_path, dpi=200, bbox_inches='tight')
     print(f"Refined chart saved to: {output_path}")
     plt.show()

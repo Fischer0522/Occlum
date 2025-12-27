@@ -63,4 +63,4 @@ ax1.spines['top'].set_visible(False)
 ax2.spines['top'].set_visible(False)
 
 plt.tight_layout()
-plt.savefig('throughput_recreation.png', dpi=300)
+plt.savefig('result.png', dpi=300)

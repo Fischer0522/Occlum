@@ -34,9 +34,9 @@ crypt_color = '#e44132' # Red
 sworn_color = '#3b75af' # Blue
 
 # --- Plot (a) Write Amplification Factor ---
-# SwornDisk (Blue Triangle)
-ax1.plot(sworn_data['fill_percent'], sworn_data['waf'], 
-         label='SwornDisk', color=sworn_color, marker='^', markersize=marker_size, linewidth=line_width)
+# StrataDisk (Blue Triangle)
+ax1.plot(sworn_data['fill_percent'], sworn_data['waf'],
+         label='StrataDisk', color=sworn_color, marker='^', markersize=marker_size, linewidth=line_width)
 # CryptDisk (Red Circle)
 ax1.plot(crypt_data['fill_percent'], crypt_waf_fixed, 
          label='CryptDisk', color=crypt_color, marker='o', markersize=marker_size, linewidth=line_width)
@@ -46,9 +46,9 @@ ax1.set_ylim(0.90, 1.15)
 ax1.set_yticks([0.90, 0.95, 1.00, 1.05, 1.10, 1.15])
 
 # --- Plot (b) Throughput ---
-# SwornDisk (Blue Triangle)
-ax2.plot(sworn_data['fill_percent'], sworn_data['throughput_mib_s'], 
-         label='SwornDisk', color=sworn_color, marker='^', markersize=marker_size, linewidth=line_width)
+# StrataDisk (Blue Triangle)
+ax2.plot(sworn_data['fill_percent'], sworn_data['throughput_mib_s'],
+         label='StrataDisk', color=sworn_color, marker='^', markersize=marker_size, linewidth=line_width)
 # CryptDisk (Red Circle)
 ax2.plot(crypt_data['fill_percent'], crypt_data['throughput_mib_s'], 
          label='CryptDisk', color=crypt_color, marker='o', markersize=marker_size, linewidth=line_width)
@@ -82,7 +82,7 @@ for ax, title in zip([ax1, ax2], ['(a) Write amplification factor', '(b) Through
 plt.subplots_adjust(top=0.8, bottom=0.25, wspace=0.3)
 
 # 3. Save the result
-output_filename = 'reproduce_results.png'
+output_filename = 'result.png'
 plt.savefig(output_filename, dpi=300, bbox_inches='tight')
 print(f"Chart successfully saved as: {os.path.abspath(output_filename)}")
 
