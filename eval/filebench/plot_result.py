@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 # 1. Configuration: File paths
-input_path = Path("/root/occlum/eval/filebench/benchmark_results/filebench_results.json")
+input_path = Path("/root/occlum/eval/filebench/results/filebench_results.json")
 output_path = Path("result.png")
 
 def load_data(path):

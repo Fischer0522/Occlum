@@ -9,7 +9,7 @@ NC='\033[0m'
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BOMFILE="${SCRIPT_DIR}/cleaning.yaml"
-OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
+OUTPUT_DIR="${SCRIPT_DIR}/results"
 
 # Tunables (override via env)
 DISK_PATH=${DISK_PATH:-/dev/sworndisk}
@@ -61,10 +61,28 @@ init_occlum_instance() {
     cd "${SCRIPT_DIR}"
 }
 
+extract_throughput() {
+    local log_file=$1
+    local output_file=$2
+
+    # Extract round throughput from log and save to CSV
+    grep -oP 'round\[\d+\] throughput: \K[0-9.]+' "${log_file}" > "${output_file}"
+    echo -e "${GREEN}Throughput extracted to ${output_file}${NC}" >&2
+}
+
 run_cleaning() {
     local interval_sec=$1
     local config_name=$2
+    local enable_gc=$3
     local log_file="${OUTPUT_DIR}/cleaning_${config_name}_$(date +%Y%m%d_%H%M%S).log"
+
+    # Determine result filename based on gc status
+    local result_file
+    if [ "${enable_gc}" = "false" ]; then
+        result_file="${OUTPUT_DIR}/throughput_gc_off.csv"
+    else
+        result_file="${OUTPUT_DIR}/throughput_interval_${interval_sec}.csv"
+    fi
 
     echo -e "${GREEN}Running cleaning benchmark (config: ${config_name}, interval: ${interval_sec}s)...${NC}" >&2
     echo -e "${GREEN}Disk: ${DISK_PATH}, Total: ${TOTAL_GB} GiB, Batch: ${BATCH_GB} GiB, Used rate: ${USED_RATE}, Loops: ${LOOP_TIMES}${NC}" >&2
@@ -74,6 +92,9 @@ run_cleaning() {
     cd "${SCRIPT_DIR}"
 
     echo -e "${GREEN}Benchmark complete. Log saved to ${log_file}${NC}" >&2
+
+    # Extract throughput from log
+    extract_throughput "${log_file}" "${result_file}"
 }
 
 run_single_config() {
@@ -87,7 +108,7 @@ run_single_config() {
     echo -e "${BLUE}========================================${NC}" >&2
 
     init_occlum_instance "${enable_gc}"
-    run_cleaning "${interval_sec}" "${config_name}"
+    run_cleaning "${interval_sec}" "${config_name}" "${enable_gc}"
 
     echo -e "${GREEN}Configuration ${config_name} completed.${NC}" >&2
     echo "" >&2

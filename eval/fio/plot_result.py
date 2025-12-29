@@ -119,7 +119,7 @@ def plot_grouped_bars(results, out_path: Path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", default="benchmark_results/reproduce_result.json", type=Path)
+    parser.add_argument("--input", default="results/reproduce_result.json", type=Path)
     parser.add_argument("--output", default="result.png", type=Path)
     args = parser.parse_args()
 

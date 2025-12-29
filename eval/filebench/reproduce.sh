@@ -8,7 +8,7 @@ NC='\033[0m'
 
 SCRIPT_DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 BOMFILE=${SCRIPT_DIR}/filebench.yaml
-OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
+OUTPUT_DIR="${SCRIPT_DIR}/results"
 
 # Workloads to test
 WORKLOADS=("fileserver" "oltp" "varmail" "videoserver")

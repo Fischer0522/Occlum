@@ -8,7 +8,7 @@ NC='\033[0m'
 SCRIPT_DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 BOMFILE=${SCRIPT_DIR}/fio.yaml
 FIO_CONFIG="reproduce.fio"
-OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
+OUTPUT_DIR="${SCRIPT_DIR}/results"
 RESULT_JSON="${OUTPUT_DIR}/reproduce_result.json"
 
 # Test sections

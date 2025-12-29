@@ -8,7 +8,7 @@ NC='\033[0m'
 
 SCRIPT_DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 BOMFILE=${SCRIPT_DIR}/trace.yaml
-OUTPUT_DIR="${SCRIPT_DIR}/benchmark_results"
+OUTPUT_DIR="${SCRIPT_DIR}/results"
 
 # Trace datasets (only the 0-variants)
 TRACES=("hm_0" "mds_0" "prn_0" "wdev_0" "web_0")

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 # 1. Configuration: File paths
-input_path = Path("/root/occlum/eval/trace/benchmark_results/trace_reproduce_result.json")
+input_path = Path("/root/occlum/eval/trace/results/trace_reproduce_result.json")
 output_path = Path("result.png")
 
 def load_and_process_data(path):

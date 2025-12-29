@@ -4,7 +4,7 @@ import numpy as np
 from pathlib import Path
 
 # 1. Configuration: File paths
-input_path = Path("/root/occlum/eval/cache_size/benchmark_results/cache_size_result.json")
+input_path = Path("/root/occlum/eval/cache_size/results/cache_size_result.json")
 output_path = Path("result.png")
 
 def load_data(path):
