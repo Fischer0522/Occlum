@@ -67,7 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description="Plot cleaning benchmark results")
     parser.add_argument("--input", default="results", type=Path,
                         help="Directory containing throughput CSV files")
-    parser.add_argument("--output", default="results/cleaning_result.png", type=Path,
+    parser.add_argument("--output", default="result.png", type=Path,
                         help="Output image path")
     args = parser.parse_args()
 
